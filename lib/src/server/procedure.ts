@@ -5,6 +5,34 @@ import { validate } from "./validate.ts"
 
 const registeredProcedures = new WeakSet()
 
+type ProcedureResult<T> =
+	T extends ReadableStream<unknown> ? T
+	: T extends AsyncIterable<infer Value> ? ReadableStream<Value>
+	: T
+
+function toProcedureResult(value: unknown): unknown {
+	if (value instanceof ReadableStream) return value
+	if (
+		value != null
+		&& typeof value === "object"
+		&& Symbol.asyncIterator in value
+		&& typeof value[Symbol.asyncIterator] === "function"
+	) {
+		const iterator = (value as AsyncIterable<unknown>)[Symbol.asyncIterator]()
+		return new ReadableStream<unknown>({
+			async pull(controller) {
+				const item = await iterator.next()
+				if (item.done === true) controller.close()
+				else controller.enqueue(item.value)
+			},
+			async cancel() {
+				await iterator.return?.()
+			},
+		})
+	}
+	return value
+}
+
 export function isProcedure(
 	value: unknown,
 ): value is (...args: Array<unknown>) => Promise<unknown> {
@@ -14,7 +42,7 @@ export function isProcedure(
 /** Validate the argument list before calling a procedure handler. */
 export function procedure<Result>(
 	handler: () => Result | PromiseLike<Result>,
-): () => Promise<Result>
+): () => Promise<ProcedureResult<Result>>
 export function procedure<
 	const Schemas extends ReadonlyArray<StandardSchemaV1>,
 	Result,
@@ -29,11 +57,11 @@ export function procedure<
 	...args: {
 		-readonly [K in keyof Schemas]: StandardSchemaV1.InferInput<Schemas[K]>
 	}
-) => Promise<Result>
+) => Promise<ProcedureResult<Result>>
 export function procedure<Input, Output, Result>(
 	schema: StandardSchemaV1<Input, Output>,
 	handler: (arg: Output) => Result | PromiseLike<Result>,
-): (arg: Input) => Promise<Result>
+): (arg: Input) => Promise<ProcedureResult<Result>>
 export function procedure(
 	schemaOrHandler:
 		StandardSchemaV1 | ReadonlyArray<StandardSchemaV1> | (() => unknown),
@@ -42,7 +70,7 @@ export function procedure(
 	const wrapped = async (...args: Array<unknown>) => {
 		if (typeof schemaOrHandler === "function") {
 			if (args.length !== 0) throw new ValidationError("Expected no arguments")
-			return schemaOrHandler()
+			return toProcedureResult(await schemaOrHandler())
 		}
 		const schemas: ReadonlyArray<StandardSchemaV1> =
 			Array.isArray(schemaOrHandler) ? schemaOrHandler : (
@@ -53,7 +81,7 @@ export function procedure(
 		const values = await Promise.all(
 			schemas.map(async (schema, index) => validate(args[index], schema)),
 		)
-		return handler!(...(values as Array<never>))
+		return toProcedureResult(await handler!(...(values as Array<never>)))
 	}
 	registeredProcedures.add(wrapped)
 	return wrapped

@@ -123,3 +123,25 @@ it("propagates stream errors", async () => {
 	)(fromPartial<Context>({ body: [] }), "x")
 	await assert.rejects(response.text(), /stream failed/)
 })
+
+it("streams async generator values and runs cleanup on cancellation", async () => {
+	let cleaned = false
+	const generate = server.procedure(async function* () {
+		try {
+			yield await Promise.resolve("first")
+			yield "second"
+		} finally {
+			cleaned = true
+		}
+	})
+	run.mock.mockImplementationOnce(async () => generate())
+	const response = await (
+		await createRpc()
+	)(fromPartial<Context>({ body: [] }), "x")
+	const reader = response.body!.getReader()
+	const decoder = new TextDecoder()
+	assert.match(decoder.decode((await reader.read()).value), /connected/)
+	assert.match(decoder.decode((await reader.read()).value), /first/)
+	await reader.cancel()
+	assert.equal(cleaned, true)
+})

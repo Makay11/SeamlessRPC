@@ -388,6 +388,17 @@ export default defineConfig({
 
 Then you can just return a [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream) from your exposed server functions. These functions can still receive inputs and throw errors as usual. For convenience, SeamlessRPC provides a helper function `eventStream` that makes it easier to set up and clean up an event stream.
 
+Procedures can also return an async iterable, such as an async generator. SeamlessRPC converts it to a `ReadableStream`; cancelling the stream calls the iterator's `return` method so generator cleanup runs. Clients receive a `ReadableStream` in both cases.
+
+```ts
+import { procedure } from "seamlessrpc/server"
+
+export const numbers = procedure(async function* () {
+  yield 1
+  yield 2
+})
+```
+
 ```typescript
 // src/components/OnlineChat.server.ts
 import { EventEmitter } from "node:events"

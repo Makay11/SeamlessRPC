@@ -302,6 +302,32 @@ describe("createRpc", () => {
 	})
 
 	describe("SSE", () => {
+		it("streams an async generator and cleans up on cancellation", async () => {
+			let cleaned = false
+			const generate = server.procedure(async function* () {
+				try {
+					yield await Promise.resolve("first")
+					yield "second"
+				} finally {
+					cleaned = true
+				}
+			})
+			procedure.mock.mockImplementationOnce(async () => generate())
+			const app = await getApp()
+			const response = await app.request("/rpc/test", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: "[]",
+			})
+			const reader = response
+				.body!.pipeThrough(new TextDecoderStream())
+				.pipeThrough(new EventSourceParserStream())
+				.getReader()
+			assert.equal((await reader.read()).value?.event, "connected")
+			assert.equal((await reader.read()).value?.data, '"first"')
+			await reader.cancel()
+			assert.equal(cleaned, true)
+		})
 		it("returns an event stream when the procedure returns a ReadableStream", async () => {
 			procedure.mock.mockImplementationOnce(async () => {
 				return Promise.resolve(new ReadableStream())
