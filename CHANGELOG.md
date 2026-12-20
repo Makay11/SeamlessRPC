@@ -2,16 +2,19 @@
 
 ## v2.0.0 (unreleased)
 
-### Breaking changes
+### 💥 Breaking Changes
 
-- Require Node.js 26 or newer.
-- Require Vite 8 for the Vite plugin.
+- Require Node.js 26 or newer
+- Require Vite 8 for the Vite plugin
 
-### Changes
+### 🚀 Features
 
-- Support Hono 5 alongside Hono 4.
-- Update runtime and development dependencies.
-- Add CI and automated dependency update checks.
+- Add support for Hono 5
+
+### 🏡 Chores
+
+- Update dependencies
+- Add CI and automated dependency update checks
 
 ## v1.1.0 (2025-07-18)
 

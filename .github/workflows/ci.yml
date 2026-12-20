@@ -18,6 +18,10 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: lib/package.json
+          cache: true
+          cache_dependency_path: |
+            lib/pnpm-lock.yaml
+            sandbox/pnpm-lock.yaml
       - name: Install library dependencies
         run: pnpm install --frozen-lockfile
         working-directory: lib
@@ -28,10 +32,8 @@ jobs:
         run: pnpm install --frozen-lockfile
         working-directory: sandbox
       - name: Check sandbox types
+        run: pnpm type-check
         working-directory: sandbox
-        run: |
-          pnpm exec vue-tsc -p tsconfig.app.json --noEmit
-          pnpm exec tsc -p tsconfig.node.json
       - name: Build sandbox
         run: pnpm build
         working-directory: sandbox

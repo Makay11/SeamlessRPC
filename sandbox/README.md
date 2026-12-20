@@ -29,11 +29,6 @@ pnpm dev
 ### Type-Check, Compile and Minify for Production
 
 ```sh
+pnpm type-check
 pnpm build
-```
-
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-pnpm lint
 ```
