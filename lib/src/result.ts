@@ -1,35 +1,45 @@
-export type Result<Value, Error> = Ok<Value> | Err<Error>
+import type { JsonValue } from "type-fest"
 
-export type Ok<Value> = {
+export type Result<Value extends JsonValue, Error extends JsonValue> =
+	Ok<Value> | Err<Error>
+
+export type Ok<Value extends JsonValue> = {
 	ok: true
 	value: Value
 }
 
-export type Err<Error> = {
+export type Err<Error extends JsonValue> = {
 	ok: false
 	error: Error
 }
 
-export type AsyncResult<Value, Error> = Promise<Ok<Value> | Err<Error>>
+export type AsyncResult<
+	Value extends JsonValue,
+	Error extends JsonValue,
+> = Promise<Result<Value, Error>>
 
-export type AsyncOk<Value> = Promise<Ok<Value>>
+export type AsyncOk<Value extends JsonValue> = Promise<Ok<Value>>
 
-export type AsyncErr<Error> = Promise<Err<Error>>
+export type AsyncErr<Error extends JsonValue> = Promise<Err<Error>>
 
-export function ok<Value>(value: Value): Ok<Value> {
+export function ok(): Ok<null>
+export function ok<Value extends JsonValue>(value: Value): Ok<Value>
+export function ok(value: JsonValue = null): Ok<JsonValue> {
 	return {
 		ok: true,
 		value,
 	}
 }
 
-export const okConst = <const Value>(value: Value) => ok(value)
+export const okConst = <const Value extends JsonValue>(value: Value) =>
+	ok(value)
 
-export function err<Error>(error: Error): Err<Error> {
+export function err<Error extends JsonValue>(error: Error): Err<Error> {
 	return {
 		ok: false,
 		error,
 	}
 }
 
-export const errConst = <const Error>(error: Error) => err(error)
+export const errConst = <const Error extends JsonValue>(error: Error) =>
+	err(error)

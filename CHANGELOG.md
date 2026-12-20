@@ -6,10 +6,12 @@
 
 - Require Node.js 26 or newer
 - Require Vite 8 for the Vite plugin
+- Restrict result values and errors to JSON-compatible types to prevent serialization surprises
 
 ### 🚀 Features
 
 - Add support for Hono 5
+- Allow `ok()` as shorthand for `ok(null)`
 - Log discovered RPC procedures and their readable and hashed IDs at startup; disable with `logProcedures: false`
 
 ### 🏡 Chores

@@ -328,6 +328,7 @@ Take a look at [sandbox/src/server/auth.ts](https://github.com/Makay11/SeamlessR
 ## 👍 Results
 
 Results allow you to send fully typed serializable success or failure values back to the client.
+Result values and errors must be JSON-compatible values.
 
 You can create results using the `ok` and `err` functions.
 
@@ -336,6 +337,9 @@ import { ok, err } from "seamlessrpc/result"
 
 const successResult = ok("success")
 // Ok<string> -> { ok: true, value: "success" }
+
+const emptySuccessResult = ok()
+// Ok<null> -> { ok: true, value: null }, equivalent to ok(null)
 
 const errorResult = err("failure")
 // Err<string> -> { ok: false, error: "failure" }
