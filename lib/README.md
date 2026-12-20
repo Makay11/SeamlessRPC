@@ -49,6 +49,8 @@ Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
 
 ## 🔧 Installation and setup
 
+SeamlessRPC requires Node.js 26 or newer.
+
 1. Install a single package:
 
    ```sh
@@ -597,6 +599,12 @@ Check the [Input validation section](#-input-validation) above for more informat
 Contributions, issues, suggestions, ideas and discussions are all welcome!
 
 This is a very young library and a lot can still change.
+
+For development, use Node.js 26 or newer and pnpm 12. Node.js 26 no longer
+bundles Corepack, so install pnpm separately using the [pnpm installation
+instructions](https://pnpm.io/installation). Run `pnpm install` in both the
+`lib` and `sandbox` directories, then run `pnpm validate` in `lib` to check
+the library.
 
 ## 📄 License
 

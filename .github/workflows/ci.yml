@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: lib/package.json
+      - name: Install library dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: lib
+      - name: Build and validate library
+        run: pnpm build
+        working-directory: lib
+      - name: Install sandbox dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: sandbox
+      - name: Check sandbox types
+        working-directory: sandbox
+        run: |
+          pnpm exec vue-tsc -p tsconfig.app.json --noEmit
+          pnpm exec tsc -p tsconfig.node.json
+      - name: Build sandbox
+        run: pnpm build
+        working-directory: sandbox
