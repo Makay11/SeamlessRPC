@@ -1,9 +1,14 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec"
+import type { JsonValue } from "type-fest"
 
 import { ValidationError } from "./errors.ts"
 import { validate } from "./validate.ts"
 
 const registeredProcedures = new WeakSet()
+
+type TransportResult =
+	// eslint-disable-next-line @typescript-eslint/no-invalid-void-type
+	JsonValue | void | ReadableStream<JsonValue> | AsyncIterable<JsonValue>
 
 type ProcedureResult<T> =
 	T extends ReadableStream<unknown> ? T
@@ -40,14 +45,20 @@ export function isProcedure(
 }
 
 /** Validate the argument list before calling a procedure handler. */
-export function procedure<Result>(
+export function procedure<Result extends TransportResult>(
 	handler: () => Result | PromiseLike<Result>,
 ): () => Promise<ProcedureResult<Result>>
 export function procedure<
 	const Schemas extends ReadonlyArray<StandardSchemaV1>,
-	Result,
+	Result extends TransportResult,
 >(
-	schemas: Schemas,
+	schemas: Schemas & {
+		[K in keyof Schemas]: StandardSchemaV1.InferInput<Schemas[K]> extends (
+			JsonValue
+		) ?
+			unknown
+		:	never
+	},
 	handler: (
 		...args: {
 			-readonly [K in keyof Schemas]: StandardSchemaV1.InferOutput<Schemas[K]>
@@ -58,7 +69,11 @@ export function procedure<
 		-readonly [K in keyof Schemas]: StandardSchemaV1.InferInput<Schemas[K]>
 	}
 ) => Promise<ProcedureResult<Result>>
-export function procedure<Input, Output, Result>(
+export function procedure<
+	Input extends JsonValue,
+	Output,
+	Result extends TransportResult,
+>(
 	schema: StandardSchemaV1<Input, Output>,
 	handler: (arg: Output) => Result | PromiseLike<Result>,
 ): (arg: Input) => Promise<ProcedureResult<Result>>

@@ -177,3 +177,20 @@ it("converts an iterable returned by an asynchronous handler", async () => {
 	const stream: ReadableStream<string> = await run()
 	assert.equal((await stream.getReader().read()).value, "value")
 })
+
+it("restricts transport values to JSON while allowing schema transforms", () => {
+	procedure(
+		z.string().transform((value) => new Date(value)),
+		(date) => date.toISOString(),
+	)
+	// @ts-expect-error Dates cannot be sent as procedure arguments.
+	procedure(z.date(), () => null)
+	// @ts-expect-error Every schema input must be JSON-compatible.
+	procedure([z.string(), z.date()], () => null)
+	// @ts-expect-error Dates cannot be returned over JSON.
+	procedure(() => new Date())
+	// @ts-expect-error Stream values must be JSON-compatible.
+	procedure(async function* () {
+		yield await Promise.resolve(new Date())
+	})
+})

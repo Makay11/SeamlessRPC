@@ -187,6 +187,8 @@ In a real scenario you would store your data in a database rather than in the se
 
 Every exported RPC procedure must use `procedure`. For a procedure with one argument, pass a [Standard Schema](https://standardschema.dev/) schema. For multiple arguments, pass an array of schemas in argument order. Validation runs before the handler, which receives the parsed output, including transformations and defaults. Client types use the schemas' input types.
 
+Procedure arguments, return values, and stream elements must be JSON-compatible. For example, send dates as ISO strings and convert them back on the client. A schema may transform a JSON input into a richer value for the handler. Procedures can also return `void` for a response without a body.
+
 ```ts
 import { procedure } from "seamlessrpc/server"
 import { z } from "zod"
