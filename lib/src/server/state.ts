@@ -20,7 +20,8 @@ function getStoreOrThrow() {
 	return store
 }
 
-export function defineState<State>() {
+// eslint-disable-next-line @typescript-eslint/no-generated-empty-object-type -- `NonNullable<unknown>` intentionally means "any non-nullish state"
+export function defineState<State extends NonNullable<unknown>>() {
 	const symbol = Symbol()
 
 	function createState(state: State) {
