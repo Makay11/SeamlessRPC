@@ -493,6 +493,29 @@ The `createRpc` function accepts an optional object with the following optional 
   - `rootDir`: the root directory of the RPC files
   - `include`: file patterns to include
   - `exclude`: file patterns to exclude
+  - `logProcedures`: whether to log discovered procedures at startup (default: `true`)
+
+The startup report groups procedures by file and shows their readable and hashed IDs:
+
+```text
+SeamlessRPC procedures:
+└ components/OnlineChat.server.ts
+  └ login
+    ├ components/OnlineChat.server/login
+    └ cIv_hSnbI9YhnDU9/login
+```
+
+To disable the report:
+
+```typescript
+const rpc = await createRpc({
+  files: {
+    logProcedures: false,
+  },
+})
+```
+
+These are RPC procedure IDs. The HTTP route and method are configured separately by the application.
 
 ```typescript
 // src/server.ts

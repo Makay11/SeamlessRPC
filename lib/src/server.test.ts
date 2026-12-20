@@ -42,6 +42,104 @@ mock.module("./server/importModule.ts", {
 const { createRpc } = await import("./server.ts")
 
 describe("createRpc", () => {
+	it("logs procedures grouped by file in a stable order", async (t) => {
+		const log = t.mock.method(console, "log", () => undefined)
+		glob.mock.mockImplementationOnce(async () =>
+			Promise.resolve(["z.js", "path/to/file.js"]),
+		)
+		const mockImport = async (path: string) =>
+			Promise.resolve(
+				path.endsWith("z.js") ?
+					{ zed: async () => Promise.resolve() }
+				:	{
+						someMethod: async () => Promise.resolve(),
+						another: async () => Promise.resolve(),
+					},
+			)
+		importModule.mock.mockImplementationOnce(mockImport, 0)
+		importModule.mock.mockImplementationOnce(mockImport, 1)
+
+		await createRpc({ rootDir: "/fake" })
+
+		assert.strictEqual(log.mock.callCount(), 1)
+		assert.strictEqual(
+			log.mock.calls[0]!.arguments[0],
+			`SeamlessRPC procedures:
+├ path/to/file.js
+│ ├ another
+│ │ ├ path/to/file/another
+│ │ └ wQ4kqGqVjBdtgwua/another
+│ └ someMethod
+│   ├ path/to/file/someMethod
+│   └ wQ4kqGqVjBdtgwua/someMethod
+└ z.js
+  └ zed
+    ├ z/zed
+    └ WU5RmuSZMSspQzt9/zed`,
+		)
+	})
+
+	it("logs one procedure in one file", async (t) => {
+		const log = t.mock.method(console, "log", () => undefined)
+		glob.mock.mockImplementationOnce(async () => Promise.resolve(["z.js"]))
+		importModule.mock.mockImplementationOnce(async () =>
+			Promise.resolve({ zed: async () => Promise.resolve() }),
+		)
+		await createRpc({ rootDir: "/fake" })
+		assert.strictEqual(
+			log.mock.calls[0]!.arguments[0],
+			`SeamlessRPC procedures:
+└ z.js
+  └ zed
+    ├ z/zed
+    └ WU5RmuSZMSspQzt9/zed`,
+		)
+	})
+
+	it("logs multiple procedures in one file in sorted order", async (t) => {
+		const log = t.mock.method(console, "log", () => undefined)
+		glob.mock.mockImplementationOnce(async () =>
+			Promise.resolve(["path/to/file.js"]),
+		)
+		importModule.mock.mockImplementationOnce(async () =>
+			Promise.resolve({
+				someMethod: async () => Promise.resolve(),
+				another: async () => Promise.resolve(),
+			}),
+		)
+		await createRpc()
+		assert.strictEqual(
+			log.mock.calls[0]!.arguments[0],
+			`SeamlessRPC procedures:
+└ path/to/file.js
+  ├ another
+  │ ├ path/to/file/another
+  │ └ wQ4kqGqVjBdtgwua/another
+  └ someMethod
+    ├ path/to/file/someMethod
+    └ wQ4kqGqVjBdtgwua/someMethod`,
+		)
+	})
+
+	it("reports an empty discovery", async (t) => {
+		const log = t.mock.method(console, "log", () => undefined)
+		await createRpc()
+		assert.deepStrictEqual(log.mock.calls[0]!.arguments, [
+			"SeamlessRPC procedures:\n└ (none)",
+		])
+	})
+
+	it("does not log discovered procedures when disabled", async (t) => {
+		const log = t.mock.method(console, "log", () => undefined)
+		glob.mock.mockImplementationOnce(async () => Promise.resolve(["z.js"]))
+		importModule.mock.mockImplementationOnce(async () =>
+			Promise.resolve({ zed: async () => Promise.resolve() }),
+		)
+		const rpc = await createRpc({ logProcedures: false })
+		assert.strictEqual(log.mock.callCount(), 0)
+		assert.strictEqual(await rpc("z/zed", []), undefined)
+	})
+
 	it("calls glob", async () => {
 		assert.strictEqual(glob.mock.callCount(), 0)
 
@@ -49,6 +147,7 @@ describe("createRpc", () => {
 			rootDir: "/path/to",
 			include: ["a", "b"],
 			exclude: ["c", "d"],
+			logProcedures: false,
 		})
 
 		assert.strictEqual(glob.mock.callCount(), 1)
@@ -62,7 +161,8 @@ describe("createRpc", () => {
 		])
 	})
 
-	it("calls glob with default options", async () => {
+	it("calls glob with default options", async (t) => {
+		t.mock.method(console, "log", () => undefined)
 		assert.strictEqual(glob.mock.callCount(), 0)
 
 		await createRpc()
@@ -94,6 +194,7 @@ describe("createRpc", () => {
 
 		const rpc = await createRpc({
 			rootDir: "/fake",
+			logProcedures: false,
 		})
 
 		assert.deepStrictEqual(

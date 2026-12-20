@@ -73,6 +73,7 @@ describe("createRpc", () => {
 				rootDir: "/path/to",
 				include: ["a", "b"],
 				exclude: ["c", "d"],
+				logProcedures: false,
 			},
 		})
 
@@ -83,6 +84,7 @@ describe("createRpc", () => {
 				rootDir: "/path/to",
 				include: ["a", "b"],
 				exclude: ["c", "d"],
+				logProcedures: false,
 			},
 		])
 	})

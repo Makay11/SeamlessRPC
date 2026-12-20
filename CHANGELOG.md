@@ -10,6 +10,7 @@
 ### 🚀 Features
 
 - Add support for Hono 5
+- Log discovered RPC procedures and their readable and hashed IDs at startup; disable with `logProcedures: false`
 
 ### 🏡 Chores
 

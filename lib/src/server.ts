@@ -22,6 +22,13 @@ export type Options = {
 	rootDir?: string | undefined
 	include?: string | Array<string> | undefined
 	exclude?: string | Array<string> | undefined
+	logProcedures?: boolean | undefined
+}
+
+type ReportedRoute = {
+	exportName: string
+	id: string
+	hashedId: string
 }
 
 export type Procedure = (
@@ -32,8 +39,10 @@ export async function createRpc({
 	rootDir = DEFAULT_ROOT_DIR,
 	include = DEFAULT_INCLUDE,
 	exclude = DEFAULT_EXCLUDE,
+	logProcedures = true,
 }: Options = {}) {
 	const proceduresMap = new Map<string, Procedure>()
+	const routesByFile = new Map<string, Array<ReportedRoute>>()
 
 	const paths = await glob(include, {
 		cwd: rootDir,
@@ -45,25 +54,55 @@ export async function createRpc({
 			const absolutePath = resolve(rootDir, path)
 
 			const module = await importModule(absolutePath)
+			const routes: Array<ReportedRoute> = []
 
 			for (const exportName in module) {
 				const procedure = module[exportName]!
 
-				const ids = [
-					getProcedureId(path, exportName),
-					getHashedProcedureId(path, exportName),
-				]
+				const id = getProcedureId(path, exportName)
+				const hashedId = getHashedProcedureId(path, exportName)
 
-				for (const id of ids) {
-					if (proceduresMap.has(id)) {
-						throw new Error(`Procedure "${id}" is already defined.`)
+				for (const procedureId of [id, hashedId]) {
+					if (proceduresMap.has(procedureId)) {
+						throw new Error(`Procedure "${procedureId}" is already defined.`)
 					}
 
-					proceduresMap.set(id, procedure)
+					proceduresMap.set(procedureId, procedure)
 				}
+
+				if (logProcedures) routes.push({ exportName, id, hashedId })
 			}
+			if (routes.length > 0) routesByFile.set(path, routes)
 		}),
 	)
+
+	if (logProcedures) {
+		const files = [...routesByFile].sort(([a], [b]) =>
+			a < b ? -1
+			: a > b ? 1
+			: 0,
+		)
+		const lines = ["SeamlessRPC procedures:"]
+		for (const [fileIndex, [filePath, routes]] of files.entries()) {
+			const lastFile = fileIndex === files.length - 1
+			lines.push(`${lastFile ? "└" : "├"} ${filePath}`)
+			routes.sort((a, b) =>
+				a.exportName < b.exportName ? -1
+				: a.exportName > b.exportName ? 1
+				: 0,
+			)
+			const fileIndent = lastFile ? "  " : "│ "
+			for (const [index, route] of routes.entries()) {
+				const last = index === routes.length - 1
+				lines.push(`${fileIndent}${last ? "└" : "├"} ${route.exportName}`)
+				const indent = `${fileIndent}${last ? "  " : "│ "}`
+				lines.push(`${indent}├ ${route.id}`)
+				lines.push(`${indent}└ ${route.hashedId}`)
+			}
+		}
+		if (files.length === 0) lines.push("└ (none)")
+		console.log(lines.join("\n")) // eslint-disable-line no-console -- intentional startup report
+	}
 
 	return async (procedureId: string, args: Array<JsonValue>) => {
 		const procedure = proceduresMap.get(procedureId)
