@@ -61,7 +61,8 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 					return streamSSE(
 						ctx,
 						async (stream) => {
-							const reader = result.getReader()
+							const reader: ReadableStreamDefaultReader<unknown> =
+								result.getReader()
 
 							stream.onAbort(async () => reader.cancel())
 

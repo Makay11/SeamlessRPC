@@ -160,13 +160,9 @@ describe("rpc", () => {
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = procedure(async () => "baz")
 
-			export async function hello() {
-				return "world"
-			}
+			export const hello = procedure(async () => "world")
 		`
 
 		const transformedCode = plugin.transform(code, "/root/src/foo.server.ts")
@@ -178,6 +174,29 @@ export const bar = rpc("foo.server/bar")
 export const hello = rpc("foo.server/hello")
 `,
 		)
+	})
+
+	it("transforms procedure exports and rejects other variable exports", () => {
+		const plugin = rpc()
+		plugin.configResolved.call(configResolvedCtx, {
+			root: "/root",
+			mode: "development",
+		} as ResolvedConfig)
+		assert.match(
+			plugin.transform(
+				"export const foo = procedure(schema, handler)",
+				"/root/src/foo.server.ts",
+			)!,
+			/export const foo = rpc/,
+		)
+		for (const code of [
+			"export const { foo } = procedure(schema, handler)",
+			"export let foo",
+			"export const foo = object.procedure(schema, handler)",
+			"export const foo = other(schema, handler)",
+		]) {
+			assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"))
+		}
 	})
 
 	it("does not transform filtered out files", () => {
@@ -192,9 +211,7 @@ export const hello = rpc("foo.server/hello")
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = procedure(async () => "baz")
 		`
 
 		const transformedCode = plugin.transform(
@@ -217,13 +234,9 @@ export const hello = rpc("foo.server/hello")
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = procedure(async () => "baz")
 
-			export async function hello() {
-				return "world"
-			}
+			export const hello = procedure(async () => "world")
 		`
 
 		const transformedCode = plugin.transform(code, "/root/src/foo.server.ts")
@@ -248,13 +261,9 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = procedure(async () => "baz")
 
-			export async function hello() {
-				return "world"
-			}
+			export const hello = procedure(async () => "world")
 		`
 
 		const transformedCode = plugin.transform(code, "/root/src/foo.server.ts")
@@ -280,13 +289,9 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = procedure(async () => "baz")
 
-			export async function hello() {
-				return "world"
-			}
+			export const hello = procedure(async () => "world")
 		`
 
 		const transformedCode = plugin.transform(code, "/root/src/foo.server.ts")
@@ -334,7 +339,7 @@ export const hello = rpc("foo.server/hello")
 		const code = `export * from "./other"`
 
 		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+			message: "All exports must be procedure declarations.",
 		})
 	})
 
@@ -353,7 +358,7 @@ export const hello = rpc("foo.server/hello")
 	`
 
 		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+			message: "All exports must be procedure declarations.",
 		})
 	})
 
@@ -370,7 +375,7 @@ export const hello = rpc("foo.server/hello")
 		const code = `export const foo = "bar"`
 
 		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+			message: "All exports must be procedure declarations.",
 		})
 	})
 
@@ -391,7 +396,7 @@ export const hello = rpc("foo.server/hello")
 	`
 
 		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+			message: "All exports must be procedure declarations.",
 		})
 	})
 
@@ -409,7 +414,7 @@ export const hello = rpc("foo.server/hello")
 	`
 
 		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+			message: "All exports must be procedure declarations.",
 		})
 	})
 

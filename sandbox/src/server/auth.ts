@@ -1,6 +1,6 @@
 import { useContext } from "seamlessrpc/hono"
 import { defineState, UnauthorizedError } from "seamlessrpc/server"
-import { z } from "seamlessrpc/zod"
+import { z } from "zod"
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie"
 
 export const UserSchema = z.object({

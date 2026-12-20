@@ -7,6 +7,7 @@ import type { JsonValue } from "type-fest"
 
 import { ProcedureNotFoundError } from "./server/errors.ts"
 import { importModule } from "./server/importModule.ts"
+import { isProcedure } from "./server/procedure.ts"
 import {
 	DEFAULT_EXCLUDE,
 	DEFAULT_INCLUDE,
@@ -15,7 +16,9 @@ import {
 import { getHashedProcedureId, getProcedureId } from "./shared/procedureId.ts"
 
 export * from "./server/errors.ts"
+export * from "./server/procedure.ts"
 export * from "./server/state.ts"
+export * from "./server/validate.ts"
 export * from "./shared/eventStream.ts"
 
 export type Options = {
@@ -41,7 +44,10 @@ export async function createRpc({
 	exclude = DEFAULT_EXCLUDE,
 	logProcedures = true,
 }: Options = {}) {
-	const proceduresMap = new Map<string, Procedure>()
+	const proceduresMap = new Map<
+		string,
+		(...args: Array<unknown>) => Promise<unknown>
+	>()
 	const routesByFile = new Map<string, Array<ReportedRoute>>()
 
 	const paths = await glob(include, {
@@ -58,6 +64,11 @@ export async function createRpc({
 
 			for (const exportName in module) {
 				const procedure = module[exportName]!
+				if (!isProcedure(procedure)) {
+					throw new Error(
+						`Export "${exportName}" in "${path}" is not a procedure.`,
+					)
+				}
 
 				const id = getProcedureId(path, exportName)
 				const hashedId = getHashedProcedureId(path, exportName)

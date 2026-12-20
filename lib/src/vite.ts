@@ -74,19 +74,24 @@ export function rpc({
 				}
 
 				if (node.type === "ExportAllDeclaration") {
-					throw new Error(`All exports must be local plain async functions.`)
+					throw new Error(`All exports must be procedure declarations.`)
 				}
 
 				if (node.type === "ExportNamedDeclaration") {
-					if (
-						node.declaration?.type !== "FunctionDeclaration"
-						|| !node.declaration.async
-						|| node.declaration.generator
-					) {
-						throw new Error(`All exports must be local plain async functions.`)
+					if (node.declaration?.type === "VariableDeclaration") {
+						for (const declaration of node.declaration.declarations) {
+							if (
+								declaration.id.type !== "Identifier"
+								|| declaration.init?.type !== "CallExpression"
+								|| declaration.init.callee.type !== "Identifier"
+								|| declaration.init.callee.name !== "procedure"
+							)
+								throw new Error("All exports must be procedure declarations.")
+							procedures.add(declaration.id.name)
+						}
+						continue
 					}
-
-					procedures.add(node.declaration.id!.name)
+					throw new Error(`All exports must be procedure declarations.`)
 				}
 			}
 

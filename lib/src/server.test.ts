@@ -2,8 +2,10 @@ import assert from "node:assert"
 import { beforeEach, describe, it, mock } from "node:test"
 
 import type { glob as _glob } from "tinyglobby"
+import { z } from "zod"
 
 import type { importModule as _importModule } from "./server/importModule.ts"
+import { procedure } from "./server/procedure.ts"
 import {
 	DEFAULT_EXCLUDE,
 	DEFAULT_INCLUDE,
@@ -42,6 +44,16 @@ mock.module("./server/importModule.ts", {
 const { createRpc } = await import("./server.ts")
 
 describe("createRpc", () => {
+	it("rejects exports that are not procedures", async () => {
+		glob.mock.mockImplementationOnce(async () => Promise.resolve(["bad.js"]))
+		importModule.mock.mockImplementationOnce(async () =>
+			Promise.resolve({ bad: () => 1 }),
+		)
+		await assert.rejects(
+			createRpc({ logProcedures: false }),
+			/Export "bad" in "bad.js" is not a procedure/,
+		)
+	})
 	it("logs procedures grouped by file in a stable order", async (t) => {
 		const log = t.mock.method(console, "log", () => undefined)
 		glob.mock.mockImplementationOnce(async () =>
@@ -50,10 +62,10 @@ describe("createRpc", () => {
 		const mockImport = async (path: string) =>
 			Promise.resolve(
 				path.endsWith("z.js") ?
-					{ zed: async () => Promise.resolve() }
+					{ zed: procedure(async () => Promise.resolve()) }
 				:	{
-						someMethod: async () => Promise.resolve(),
-						another: async () => Promise.resolve(),
+						someMethod: procedure(async () => Promise.resolve()),
+						another: procedure(async () => Promise.resolve()),
 					},
 			)
 		importModule.mock.mockImplementationOnce(mockImport, 0)
@@ -83,7 +95,7 @@ describe("createRpc", () => {
 		const log = t.mock.method(console, "log", () => undefined)
 		glob.mock.mockImplementationOnce(async () => Promise.resolve(["z.js"]))
 		importModule.mock.mockImplementationOnce(async () =>
-			Promise.resolve({ zed: async () => Promise.resolve() }),
+			Promise.resolve({ zed: procedure(async () => Promise.resolve()) }),
 		)
 		await createRpc({ rootDir: "/fake" })
 		assert.strictEqual(
@@ -103,8 +115,8 @@ describe("createRpc", () => {
 		)
 		importModule.mock.mockImplementationOnce(async () =>
 			Promise.resolve({
-				someMethod: async () => Promise.resolve(),
-				another: async () => Promise.resolve(),
+				someMethod: procedure(async () => Promise.resolve()),
+				another: procedure(async () => Promise.resolve()),
 			}),
 		)
 		await createRpc()
@@ -133,7 +145,7 @@ describe("createRpc", () => {
 		const log = t.mock.method(console, "log", () => undefined)
 		glob.mock.mockImplementationOnce(async () => Promise.resolve(["z.js"]))
 		importModule.mock.mockImplementationOnce(async () =>
-			Promise.resolve({ zed: async () => Promise.resolve() }),
+			Promise.resolve({ zed: procedure(async () => Promise.resolve()) }),
 		)
 		const rpc = await createRpc({ logProcedures: false })
 		assert.strictEqual(log.mock.callCount(), 0)
@@ -183,13 +195,13 @@ describe("createRpc", () => {
 			Promise.resolve(["path/to/file.js"]),
 		)
 
-		importModule.mock.mockImplementationOnce(
-			async () =>
-				Promise.resolve({
-					async someMethod(arg0: string, arg1: string) {
-						return Promise.resolve({ arg0, arg1 })
-					},
-				}) as ReturnType<typeof importModule>,
+		importModule.mock.mockImplementationOnce(async () =>
+			Promise.resolve({
+				someMethod: procedure([z.string(), z.string()], (arg0, arg1) => ({
+					arg0,
+					arg1,
+				})),
+			}),
 		)
 
 		const rpc = await createRpc({

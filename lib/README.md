@@ -23,7 +23,6 @@ Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
 [🔌 Adapters](#-adapters)
 [<img src="icons/logos--hono.svg" alt="" height="14"> Hono](#-hono)
 [<img src="icons/logos--vue.svg" alt="" height="14"> Vue](#-vue)
-[<img src="icons/logos--zod.svg" alt="" height="14"> Zod](#-zod)
 
 [🧑🏻‍💻 Contributing](#-contributing)
 [📄 License](#-license)
@@ -42,10 +41,10 @@ Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
 - 📄 Co-locate client and server files (or don't 🤷)
 - 📦 Front-end and back-end framework agnostic
 - 📦 Validation library agnostic
-- 🚫 Low server overhead with no implicit run-time validations
+- ✅ Validate procedure inputs at runtime
 - 🧰 Includes utilities for [async server state](https://github.com/Makay11/SeamlessRPC/blob/main/lib/src/server/state.ts) and [results](https://github.com/Makay11/SeamlessRPC/blob/main/lib/src/result.ts)
 - 🪝 Use the [composables](https://vuejs.org/guide/reusability/composables)/[hooks](https://react.dev/reference/react/hooks) pattern in server code
-- 🔌 Includes adapters for popular libraries like [Hono](https://hono.dev/), [Vue](https://vuejs.org/) and [Zod](https://zod.dev/)
+- 🔌 Includes adapters for popular libraries like [Hono](https://hono.dev/), [Vue](https://vuejs.org/)
 
 ## 🔧 Installation and setup
 
@@ -154,6 +153,9 @@ main()
 
 ```ts
 // src/components/Todos.server.ts
+import { procedure } from "seamlessrpc/server"
+import { z } from "zod"
+
 export type Todo = {
   id: string
   text: string
@@ -161,13 +163,11 @@ export type Todo = {
 
 const todos: Todo[] = []
 
-export async function getTodos() {
+export const getTodos = procedure(() => {
   return todos
-}
+})
 
-export async function createTodo(text: string) {
-  // TODO validate text
-
+export const createTodo = procedure(z.string(), (text) => {
   const todo = {
     id: crypto.randomUUID(),
     text,
@@ -176,7 +176,7 @@ export async function createTodo(text: string) {
   todos.push(todo)
 
   return todo
-}
+})
 ```
 
 Serve the above `src/components/Todos.ts` through Vite and you should see the array of todos printed to your browser console. Reload the page a bunch of times and you should see the array grow since the state is persisted in the server!
@@ -185,53 +185,32 @@ In a real scenario you would store your data in a database rather than in the se
 
 ## 📝 Input validation
 
-There is no implicit run-time validation of inputs in the server. In the example above, the function `createTodo` expects a single string argument. However, if your server is exposed publicly, bad actors or misconfigured clients might send something unexpected which can cause undefined behavior in you program.
-
-Therefore, it is ⚠️ **extremely important** ⚠️ that you validate the inputs of all exposed functions.
-
-Here's a basic example using the included [Zod](https://zod.dev/) adapter:
+Every exported RPC procedure must use `procedure`. For a procedure with one argument, pass a [Standard Schema](https://standardschema.dev/) schema. For multiple arguments, pass an array of schemas in argument order. Validation runs before the handler, which receives the parsed output, including transformations and defaults. Client types use the schemas' input types.
 
 ```ts
-import { z, zv } from "seamlessrpc/zod"
+import { procedure } from "seamlessrpc/server"
+import { z } from "zod"
 
-const TextSchema = z.string().min(1).max(256)
+export const createTodo = procedure(
+  z.string().trim().min(1).max(256),
+  async (text) => {
+    // text is the validated, transformed output.
+  },
+)
 
-type Text = z.output<typeof TextSchema>
+export const getTodos = procedure(async () => {
+  // Requests containing arguments are rejected.
+})
 
-export async function createTodo(text: Text) {
-  zv(text, TextSchema)
-
-  // `text` is now safe to use
-}
+export const updateTodo = procedure(
+  [z.string(), z.string().min(1)],
+  async (id, text) => {
+    // Both arguments are validated.
+  },
+)
 ```
 
-You can use any validation library or even your own custom code to validate your inputs since SeamlessRPC is completely agnostic. Just make sure to throw an instance of the included `ValidationError` so that the server responds with a `400 Bad Request` instead of the default `500 Internal Server Error`.
-
-```ts
-import { ValidationError } from "seamlessrpc/server"
-
-export async function createTodo(text: string) {
-  if (typeof text !== "string" || text.length < 1 || text.length > 256) {
-    throw new ValidationError("Invalid text")
-  }
-
-  // `text` is now safe to use
-}
-```
-
-If you are worried about forgetting to validate your inputs within the function, you can write a separate function signature with the expected types and then use `unknown` in the actual function implementation. The downside is that you have to explicitly provide a return type rather than letting it be inferred.
-
-```ts
-export async function createTodo(text: string): Promise<string>
-
-export async function createTodo(text: unknown) {
-  if (typeof text !== "string" || text.length < 1 || text.length > 256) {
-    throw new ValidationError("Invalid text")
-  }
-
-  // `text` is now safe to use
-}
-```
+Validation failures throw `ValidationError` with JSON-compatible issue messages and paths. For validation outside procedures, `validate(value, schema)` returns the parsed output and supports asynchronous schemas.
 
 ## 🚨 Errors
 
@@ -249,12 +228,13 @@ You can throw any error in your functions:
 ```typescript
 // src/components/Todos.server.ts
 import {
+  procedure,
   ValidationError,
   UnauthorizedError,
   ForbiddenError,
 } from "seamlessrpc/server"
 
-export async function createTodo(text: string) {
+export const createTodo = procedure(() => {
   // if text is invalid
   throw new ValidationError("Invalid text")
 
@@ -266,7 +246,7 @@ export async function createTodo(text: string) {
 
   // custom error
   throw new Error("Something went wrong")
-}
+})
 ```
 
 The included [Hono](https://hono.dev/) adapter maps errors to HTTP status codes in the following manner, by default:
@@ -289,7 +269,7 @@ The state can be accessed from any function in a way that resembles the [composa
 
 ```typescript
 // src/components/Example.server.ts
-import { defineState } from "seamlessrpc/server"
+import { defineState, procedure } from "seamlessrpc/server"
 
 export type User = {
   id: number
@@ -299,7 +279,7 @@ export type User = {
 const { createState, replaceState, clearState, useState, useStateOrThrow } =
   defineState<User>()
 
-export async function example() {
+export const example = procedure(() => {
   // throws if state has already been created
   let user = createState({
     id: 1,
@@ -320,7 +300,7 @@ export async function example() {
 
   // throws if state has not been created
   user = useStateOrThrow()
-}
+})
 ```
 
 Take a look at [sandbox/src/server/auth.ts](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/server/auth.ts) and [sandbox/src/components/OnlineChat.server.ts](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/components/OnlineChat.server.ts) for a full example of using async server state to implement basic authentication.
@@ -363,14 +343,15 @@ Here's a full example:
 
 ```typescript
 import { ok, errConst } from "seamlessrpc/result"
+import { procedure } from "seamlessrpc/server"
 
-export async function example() {
+export const example = procedure(() => {
   if (someCondition) {
     return errConst("some_error")
   }
 
   return ok("success")
-}
+})
 
 const result = await example()
 // Err<"some_error"> | Ok<string>
@@ -411,7 +392,8 @@ Then you can just return a [ReadableStream](https://developer.mozilla.org/en-US/
 // src/components/OnlineChat.server.ts
 import { EventEmitter } from "node:events"
 
-import { eventStream } from "seamlessrpc/server"
+import { eventStream, procedure } from "seamlessrpc/server"
+import { z } from "zod"
 
 export type Message = {
   id: string
@@ -431,8 +413,7 @@ setInterval(() => {
   })
 }, 1000)
 
-export async function useMessageCreatedEvents(topic: string) {
-  // TODO validate topic
+export const useMessageCreatedEvents = procedure(z.string(), async (topic) => {
   // TODO check user auth
 
   return eventStream<Message>(({ enqueue }) => {
@@ -451,7 +432,7 @@ export async function useMessageCreatedEvents(topic: string) {
       events.off("MESSAGE_CREATED", onMessage)
     }
   })
-}
+})
 ```
 
 In your client code you can just read the [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream) and handle the events as they come in. If you are using [Vue](https://vuejs.org), SeamlessRPC provides a `useSubscription` helper function; check the [Vue section](#-vue) below.
@@ -599,27 +580,6 @@ onBeforeUnmount(() => {
 ```
 
 Take a look at [sandbox/src/components/OnlineChat.vue](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/components/OnlineChat.vue) for a more advanced example.
-
-### <img src="icons/logos--zod.svg" alt="" height="18"> Zod
-
-The Zod adapter allows you to use [Zod](https://zod.dev/) for input validation.
-
-```typescript
-// src/components/Todos.server.ts
-import { z, zv } from "seamlessrpc/zod"
-
-const TextSchema = z.string().min(1).max(256)
-
-type Text = z.output<typeof TextSchema>
-
-export async function createTodo(text: Text) {
-  zv(text, TextSchema)
-
-  // `text` is now safe to use
-}
-```
-
-Check the [Input validation section](#-input-validation) above for more information.
 
 ## 🧑🏻‍💻 Contributing
 

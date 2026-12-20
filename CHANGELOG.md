@@ -7,11 +7,15 @@
 - Require Node.js 26 or newer
 - Require Vite 8 for the Vite plugin
 - Restrict result values and errors to JSON-compatible types to prevent serialization surprises
+- Remove the Zod adapter in favor of Standard Schema validation
+- Require RPC exports to use `procedure`, ensuring arguments are validated
 
 ### 🚀 Features
 
 - Add support for Hono 5
 - Allow `ok()` as shorthand for `ok(null)`
+- Add Standard Schema validation with support for parsed output and asynchronous schemas
+- Add a procedure wrapper that validates arguments using one schema or an array of schemas before invoking the handler
 - Log discovered RPC procedures and their readable and hashed IDs at startup; disable with `logProcedures: false`
 
 ### 🏡 Chores

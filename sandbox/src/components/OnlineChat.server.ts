@@ -1,7 +1,7 @@
 import EventEmitter from "node:events"
 
-import { eventStream } from "seamlessrpc/server"
-import { z, zv } from "seamlessrpc/zod"
+import { eventStream, procedure } from "seamlessrpc/server"
+import { z } from "zod"
 
 import {
 	login as _login,
@@ -11,21 +11,17 @@ import {
 	useUserOrThrow,
 } from "../server/auth"
 
-export async function getUser() {
+export const getUser = procedure(async () => {
 	return useUser()
-}
+})
 
-const UsernameSchema = UserSchema.shape.username
-
-export async function login(username: string) {
-	zv(username, UsernameSchema)
-
+export const login = procedure(UserSchema.shape.username, async (username) => {
 	return _login(username)
-}
+})
 
-export async function logout() {
+export const logout = procedure(() => {
 	_logout()
-}
+})
 
 export type Message = {
 	id: string
@@ -35,38 +31,36 @@ export type Message = {
 
 const messages: Message[] = []
 
-export async function getMessages() {
+export const getMessages = procedure(async () => {
 	await useUserOrThrow()
 
 	return messages
-}
+})
 
 const events = new EventEmitter<{
 	MESSAGE_CREATED: [message: Message]
 }>()
 
-const TextSchema = z.string().min(1).max(256)
-type Text = z.infer<typeof TextSchema>
+export const createMessage = procedure(
+	z.string().min(1).max(256),
+	async (text) => {
+		const user = await useUserOrThrow()
 
-export async function createMessage(text: Text) {
-	zv(text, TextSchema)
+		const message: Message = {
+			id: crypto.randomUUID(),
+			text,
+			senderId: user.id,
+		}
 
-	const user = await useUserOrThrow()
+		messages.push(message)
 
-	const message: Message = {
-		id: crypto.randomUUID(),
-		text,
-		senderId: user.id,
-	}
+		events.emit("MESSAGE_CREATED", message)
 
-	messages.push(message)
+		return message
+	},
+)
 
-	events.emit("MESSAGE_CREATED", message)
-
-	return message
-}
-
-export async function useMessageCreatedEvents() {
+export const useMessageCreatedEvents = procedure(async () => {
 	const user = await useUserOrThrow()
 
 	return eventStream<Message>(({ enqueue }) => {
@@ -78,4 +72,4 @@ export async function useMessageCreatedEvents() {
 			events.off("MESSAGE_CREATED", enqueue)
 		}
 	})
-}
+})
