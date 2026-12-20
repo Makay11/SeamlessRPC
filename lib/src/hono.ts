@@ -91,7 +91,6 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 					)
 				}
 
-				// @ts-expect-error Type instantiation is excessively deep and possibly infinite.
 				return ctx.json(result)
 			} catch (error) {
 				if (onError != null) {

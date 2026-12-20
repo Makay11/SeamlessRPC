@@ -10,7 +10,6 @@ import {
 	DEFAULT_ROOT_DIR,
 } from "./shared/defaults.ts"
 
-// eslint-disable-next-line @typescript-eslint/no-deprecated
 const glob = mock.fn<typeof _glob>(async () => Promise.resolve([]))
 
 beforeEach(() => {

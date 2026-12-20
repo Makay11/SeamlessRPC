@@ -20,7 +20,7 @@ function getStoreOrThrow() {
 	return store
 }
 
-export function defineState<State extends NonNullable<unknown>>() {
+export function defineState<State>() {
 	const symbol = Symbol()
 
 	function createState(state: State) {
