@@ -33,7 +33,7 @@ beforeEach(() => {
 })
 
 mock.module("./server.ts", {
-	namedExports: {
+	exports: {
 		...server,
 		createRpc: _createRpc,
 		getHttpStatusCode,

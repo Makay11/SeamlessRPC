@@ -1,5 +1,5 @@
 {
-	"extends": ["@tsconfig/bases/node24", "@tsconfig/bases/strictest"],
+	"extends": ["@tsconfig/bases/node26", "@tsconfig/bases/strictest"],
 	"include": [
 		"vite.config.*",
 		"vitest.config.*",

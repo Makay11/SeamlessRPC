@@ -18,7 +18,7 @@ beforeEach(() => {
 })
 
 mock.module("vite", {
-	namedExports: {
+	exports: {
 		...vite,
 		createFilter,
 	},

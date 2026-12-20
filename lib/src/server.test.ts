@@ -18,7 +18,7 @@ beforeEach(() => {
 })
 
 mock.module("tinyglobby", {
-	namedExports: {
+	exports: {
 		glob,
 	},
 })
@@ -35,7 +35,7 @@ beforeEach(() => {
 })
 
 mock.module("./server/importModule.ts", {
-	namedExports: {
+	exports: {
 		importModule,
 	},
 })

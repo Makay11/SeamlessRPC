@@ -13,7 +13,7 @@ beforeEach(() => {
 })
 
 mock.module("vue", {
-	namedExports: {
+	exports: {
 		computed,
 		onBeforeUnmount,
 		shallowRef,
