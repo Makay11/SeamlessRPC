@@ -14,6 +14,7 @@ export default defineConfig({
 			url: "http://localhost:3000/rpc",
 			credentials: "include",
 			sse: true,
+			hashPaths: false,
 		}),
 
 		Inspect(),

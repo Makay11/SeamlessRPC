@@ -1,5 +1,7 @@
 # sandbox
 
+The app shows two chat panels side by side. The Hono and Elysia panels use separate RPC adapters and login cookies, with separate in-memory messages and subscription events. Messages use JSON-compatible ISO timestamps.
+
 This template should help get you started developing with Vue 3 in Vite.
 
 ## Recommended IDE Setup

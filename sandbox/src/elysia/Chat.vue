@@ -10,7 +10,7 @@ import {
 	login as _login,
 	logout as _logout,
 	useMessageCreatedEvents,
-} from "./OnlineChat.server"
+} from "./Chat.server"
 
 const { isLoading: isLoadingUser, state: user } = useAsyncState(getUser, null)
 
@@ -97,7 +97,9 @@ async function sendMessage() {
 				v-for="message in messages"
 				:key="message.id"
 			>
-				{{ message.text }}
+				{{ message.text }} ({{
+					new Date(message.createdAt).toLocaleTimeString()
+				}})
 			</li>
 		</ul>
 

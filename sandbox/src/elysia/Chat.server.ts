@@ -9,7 +9,7 @@ import {
 	UserSchema,
 	useUser,
 	useUserOrThrow,
-} from "../server/auth"
+} from "./auth"
 
 export const getUser = procedure(async () => {
 	return useUser()
@@ -27,6 +27,7 @@ export type Message = {
 	id: string
 	text: string
 	senderId: string
+	createdAt: string
 }
 
 const messages: Message[] = []
@@ -50,6 +51,7 @@ export const createMessage = procedure(
 			id: crypto.randomUUID(),
 			text,
 			senderId: user.id,
+			createdAt: new Date().toISOString(),
 		}
 
 		messages.push(message)

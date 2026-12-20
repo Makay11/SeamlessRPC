@@ -1,4 +1,4 @@
-import { useContext } from "seamlessrpc/hono"
+import { useContext as useHonoContext } from "seamlessrpc/hono"
 import { defineState, UnauthorizedError } from "seamlessrpc/server"
 import { z } from "zod"
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie"
@@ -20,25 +20,24 @@ const {
 const SECRET: string = "43c79fc7-348c-4617-99ca-6167c01e8313"
 
 export async function login(username: string) {
-	const ctx = useContext()
-
 	const user: User = {
 		id: crypto.randomUUID(),
 		username,
 	}
 
-	await setSignedCookie(ctx, "user", JSON.stringify(user), SECRET, {
-		httpOnly: true,
-		sameSite: "Strict",
-	})
+	await setSignedCookie(
+		useHonoContext(),
+		"user_hono",
+		JSON.stringify(user),
+		SECRET,
+		{ httpOnly: true, sameSite: "Strict", path: "/" },
+	)
 
 	return createUser(user)
 }
 
 export function logout() {
-	const ctx = useContext()
-
-	deleteCookie(ctx, "user")
+	deleteCookie(useHonoContext(), "user_hono", { path: "/" })
 
 	clearUser()
 }
@@ -50,16 +49,16 @@ export async function useUser() {
 		return user
 	}
 
-	const ctx = useContext()
-
-	const cookie = await getSignedCookie(ctx, SECRET, "user")
+	const cookie = await getSignedCookie(useHonoContext(), SECRET, "user_hono")
 
 	if (!cookie) {
 		return null
 	}
 
 	try {
-		const user = UserSchema.parse(JSON.parse(cookie))
+		const user = UserSchema.parse(
+			typeof cookie === "string" ? JSON.parse(cookie) : cookie,
+		)
 
 		return createUser(user)
 	} catch {
