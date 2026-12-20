@@ -1,0 +1,125 @@
+import assert from "node:assert/strict"
+import { beforeEach, it, mock } from "node:test"
+
+import { fromPartial } from "@total-typescript/shoehorn"
+import type { Context } from "elysia"
+import { Elysia } from "elysia"
+
+import * as server from "./server.ts"
+
+const run =
+	mock.fn<
+		ReturnType<typeof server.createRpc> extends Promise<infer T> ? T : never
+	>()
+const createCoreRpc = mock.fn<typeof server.createRpc>(async () =>
+	Promise.resolve(run),
+)
+mock.module("./server.ts", { exports: { ...server, createRpc: createCoreRpc } })
+const { createRpc, useContext } = await import("./elysia.ts")
+
+beforeEach(() => {
+	run.mock.resetCalls()
+	createCoreRpc.mock.resetCalls()
+})
+
+it("handles an Elysia request with parsed arguments and request context", async () => {
+	run.mock.mockImplementationOnce(async (_id, args) =>
+		Promise.resolve({
+			args,
+			hasContext: useContext().request.method === "POST",
+		}),
+	)
+	const rpc = await createRpc()
+	const app = new Elysia().post("/rpc/:id", async (ctx) =>
+		rpc(ctx, ctx.params.id),
+	)
+	const response = await app.handle(
+		new Request("http://localhost/rpc/test", {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify(["hello"]),
+		}),
+	)
+	assert.deepEqual(await response.json(), { args: ["hello"], hasContext: true })
+})
+
+it("validates request bodies and maps RPC errors", async () => {
+	const rpc = await createRpc()
+	const response = await rpc(fromPartial<Context>({ body: {} }), "x")
+	assert.equal(response.status, 400)
+	assert.equal(await response.json(), "Invalid request body")
+})
+
+it("handles void results, request hooks and custom errors", async () => {
+	const ctx = fromPartial<Context>({ body: [] })
+	const rpc = await createRpc({
+		onRequest: () => {
+			throw new Error("failed")
+		},
+		onError: (_ctx, error) => new Response(String(error), { status: 418 }),
+	})
+	assert.equal((await rpc(ctx, "x")).status, 418)
+	run.mock.mockImplementationOnce(async () => Promise.resolve(undefined))
+	assert.equal((await (await createRpc())(ctx, "x")).status, 204)
+	const fail = await createRpc({
+		onRequest: () => {
+			throw new Error("failed")
+		},
+	})
+	await assert.rejects(fail(ctx, "x"), /failed/)
+})
+
+it("streams SSE values and closes", async () => {
+	run.mock.mockImplementationOnce(async () =>
+		Promise.resolve(
+			new ReadableStream({
+				start(c) {
+					c.enqueue({ value: 1 })
+					c.close()
+				},
+			}),
+		),
+	)
+	const response = await (
+		await createRpc()
+	)(fromPartial<Context>({ body: [] }), "x")
+	assert.equal(response.headers.get("content-type"), "text/event-stream")
+	assert.equal(
+		await response.text(),
+		'event: connected\ndata: \n\ndata: {"value":1}\n\n',
+	)
+})
+
+it("cancels the source when the response is cancelled", async () => {
+	let cancelled = false
+	run.mock.mockImplementationOnce(async () =>
+		Promise.resolve(
+			new ReadableStream({
+				cancel() {
+					cancelled = true
+				},
+			}),
+		),
+	)
+	const response = await (
+		await createRpc()
+	)(fromPartial<Context>({ body: [] }), "x")
+	await response.body!.cancel()
+	assert.equal(cancelled, true)
+})
+
+it("propagates stream errors", async () => {
+	run.mock.mockImplementationOnce(async () =>
+		Promise.resolve(
+			new ReadableStream({
+				start(c) {
+					c.error(new Error("stream failed"))
+				},
+			}),
+		),
+	)
+	const response = await (
+		await createRpc()
+	)(fromPartial<Context>({ body: [] }), "x")
+	await assert.rejects(response.text(), /stream failed/)
+})

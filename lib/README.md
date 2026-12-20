@@ -441,6 +441,22 @@ Take a look at [sandbox/src/components/OnlineChat.vue](https://github.com/Makay1
 
 ## 🔌 Adapters
 
+### Elysia
+
+Install Elysia and mount the RPC handler on a POST route. Elysia parses the request body before the handler runs.
+
+```ts
+import { Elysia } from "elysia"
+import { createRpc } from "seamlessrpc/elysia"
+
+const rpc = await createRpc()
+const app = new Elysia().post("/rpc/*", async (ctx) =>
+  rpc(ctx, ctx.params["*"]),
+)
+```
+
+The adapter accepts `files`, `onRequest`, and `onError` options like the Hono adapter. `useContext()` from `seamlessrpc/elysia` accesses the current Elysia context within a procedure. It supports ordinary responses and SSE streams.
+
 ### <img src="icons/logos--hono.svg" alt="" height="18"> Hono
 
 The Hono adapter allows you to use SeamlessRPC with a [Hono](https://honojs.dev) back-end.
