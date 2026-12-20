@@ -9,7 +9,7 @@ app.use(
 	cors({
 		origin: "http://localhost:5173",
 		credentials: true,
-	})
+	}),
 )
 
 const rpc = await createRpc()
@@ -25,5 +25,5 @@ serve(
 	},
 	(info) => {
 		console.log(`Server is running on http://localhost:${info.port}`)
-	}
+	},
 )

@@ -1,5 +1,10 @@
 {
 	"extends": ["./tsconfig.base.json"],
 
+	"compilerOptions": {
+		"allowJs": true,
+		"checkJs": true
+	},
+
 	"files": ["eslint.config.js"]
 }

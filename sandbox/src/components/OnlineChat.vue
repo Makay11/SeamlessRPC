@@ -41,7 +41,7 @@ const messagesSubscription = reactive(
 		onData(data) {
 			messages.value.push(data)
 		},
-	})
+	}),
 )
 
 whenever(
@@ -54,7 +54,7 @@ whenever(
 		onCleanup(() => {
 			messagesSubscription.unsubscribe().catch(console.error)
 		})
-	}
+	},
 )
 
 const newMessageText = ref("")
