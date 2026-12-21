@@ -1,6 +1,6 @@
 {
 	"name": "seamlessrpc",
-	"version": "2.0.0",
+	"version": "2.0.0-alpha.0",
 	"description": "An RPC library for quick development of seamless full-stack applications.",
 	"keywords": [
 		"vite",
