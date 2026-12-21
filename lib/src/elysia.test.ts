@@ -233,3 +233,21 @@ it("reports private failures and returns validation details", async () => {
 	assert.equal((await rpc(ctx, "x")).status, 500)
 	assert.deepEqual(diagnostics, [new Error("secret")])
 })
+
+it("reads unparsed JSON when Elysia skips body parsing", async () => {
+	const rpc = await createRpc()
+	const invoke = async (body: string) =>
+		rpc(
+			fromPartial<Context>({
+				request: new Request("http://localhost", {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body,
+				}),
+			}),
+			"test",
+		)
+	run.mock.mockImplementationOnce(async (_, args) => Promise.resolve(args))
+	assert.deepEqual(await (await invoke("[1]")).json(), [1])
+	assert.equal((await invoke("{")).status, 400)
+})
