@@ -59,14 +59,14 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 		if (timeout !== undefined) signals.push(AbortSignal.timeout(timeout))
 		const signal = AbortSignal.any(signals)
 		signal.throwIfAborted()
+		const headers = new Headers(config.headers)
+		for (const [key, value] of Object.entries(options.headers ?? {}))
+			headers.set(key, value)
+		headers.set("Content-Type", "application/json")
 		const init: RequestInit = {
 			method: "POST",
 			credentials: __SEAMLESSRPC_CREDENTIALS,
-			headers: {
-				...config.headers,
-				...options.headers,
-				"Content-Type": "application/json",
-			},
+			headers,
 			body: JSON.stringify(args),
 			signal,
 		}

@@ -239,7 +239,7 @@ const pending = load()
 const todos = await pending
 ```
 
-Supply your application's `getAccessToken` or omit the token hook when using cookies. Header overrides use matching key casing. The request hook runs after header merging. Preserve `init.signal` in custom fetch implementations and leave the response body available for the RPC client. Both hooks can be asynchronous. The response hook runs for success and error responses.
+Supply your application's `getAccessToken` or omit the token hook when using cookies. Per-call headers override defaults regardless of casing. The request hook runs after header merging. Preserve `init.signal` in custom fetch implementations and leave the response body available for the RPC client. Both hooks can be asynchronous. The response hook runs for success and error responses.
 
 Set `timeoutMs` globally or per call. A timeout applies to the whole fetch, including SSE consumption. Leave it unset for long-lived subscriptions. An abort normally rejects with `AbortError` and a timeout with `TimeoutError`. Aborting a request cannot undo a mutation. Server handlers can pass `useRequestSignal()` from `seamlessrpc/server` to downstream operations that support cancellation. Disconnect detection depends on the HTTP host forwarding cancellation to the incoming request.
 
