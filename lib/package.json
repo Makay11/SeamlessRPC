@@ -70,6 +70,7 @@
 		"size": "node integration/size.mjs",
 		"test:api": "tsc -p integration/tsconfig.json",
 		"consumer": "node integration/consumer.mjs",
+		"stress": "node --expose-gc integration/run.mjs --stress",
 		"prepublish": "pnpm build"
 	},
 	"dependencies": {

@@ -34,6 +34,9 @@ jobs:
       - name: Check client bundle budgets
         working-directory: lib
         run: pnpm size
+      - name: Stress concurrent subscriptions
+        working-directory: lib
+        run: pnpm stress
       - name: Test production bundles in Chrome
         working-directory: lib
         run: CHROME_PATH="$(command -v google-chrome)" pnpm browser
