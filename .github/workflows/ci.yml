@@ -63,3 +63,5 @@ jobs:
         run: pnpm add -D -E hono@5 elysia@1 vue@3 vite@8
       - run: pnpm type-check
       - run: pnpm test
+      - run: pnpm exec tsc -p tsconfig.lib.json
+      - run: pnpm integration

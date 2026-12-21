@@ -64,7 +64,8 @@
 		"format": "prettier --write .. --ignore-path .gitignore --ignore-path ../sandbox/.gitignore --ignore-path .prettierignore",
 		"format:check": "prettier --check .. --ignore-path .gitignore --ignore-path ../sandbox/.gitignore --ignore-path .prettierignore",
 		"build": "rm -rf dist/* && tsc -p tsconfig.lib.json",
-		"postbuild": "pnpm validate && publint",
+		"postbuild": "pnpm validate && pnpm integration && publint",
+		"integration": "node integration/run.mjs",
 		"prepublish": "pnpm build"
 	},
 	"dependencies": {
