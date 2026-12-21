@@ -39,7 +39,7 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 				if (onError != null) return onError(ctx, error)
 				if (error instanceof RpcError)
 					return Response.json(error, { status: getHttpStatusCode(error) })
-				throw error
+				return Response.json("Internal Server Error", { status: 500 })
 			}
 		})
 }

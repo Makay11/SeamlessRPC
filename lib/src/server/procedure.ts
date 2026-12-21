@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks"
+
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 import type { JsonValue } from "type-fest"
 
@@ -24,14 +26,15 @@ function toProcedureResult(value: unknown): unknown {
 		&& typeof value[Symbol.asyncIterator] === "function"
 	) {
 		const iterator = (value as AsyncIterable<unknown>)[Symbol.asyncIterator]()
+		const inContext = AsyncLocalStorage.snapshot()
 		return new ReadableStream<unknown>({
 			async pull(controller) {
-				const item = await iterator.next()
+				const item = await inContext(async () => iterator.next())
 				if (item.done === true) controller.close()
 				else controller.enqueue(item.value)
 			},
 			async cancel() {
-				await iterator.return?.()
+				await inContext(async () => iterator.return?.())
 			},
 		})
 	}
@@ -83,9 +86,9 @@ export function procedure(
 	handler?: (...args: Array<never>) => unknown,
 ) {
 	const wrapped = async (...args: Array<unknown>) => {
-		if (typeof schemaOrHandler === "function") {
+		if (handler === undefined) {
 			if (args.length !== 0) throw new ValidationError("Expected no arguments")
-			return toProcedureResult(await schemaOrHandler())
+			return toProcedureResult(await (schemaOrHandler as () => unknown)())
 		}
 		const schemas: ReadonlyArray<StandardSchemaV1> =
 			Array.isArray(schemaOrHandler) ? schemaOrHandler : (
@@ -96,7 +99,7 @@ export function procedure(
 		const values = await Promise.all(
 			schemas.map(async (schema, index) => validate(args[index], schema)),
 		)
-		return toProcedureResult(await handler!(...(values as Array<never>)))
+		return toProcedureResult(await handler(...(values as Array<never>)))
 	}
 	registeredProcedures.add(wrapped)
 	return wrapped

@@ -61,12 +61,19 @@ it("handles void results, request hooks and custom errors", async () => {
 	assert.equal((await rpc(ctx, "x")).status, 418)
 	run.mock.mockImplementationOnce(async () => Promise.resolve(undefined))
 	assert.equal((await (await createRpc())(ctx, "x")).status, 204)
+})
+it("keeps unexpected errors private in Elysia responses", async () => {
 	const fail = await createRpc({
 		onRequest: () => {
 			throw new Error("failed")
 		},
 	})
-	await assert.rejects(fail(ctx, "x"), /failed/)
+	const app = new Elysia().post("/rpc/x", async (ctx) => fail(ctx, "x"))
+	const response = await app.handle(
+		new Request("http://localhost/rpc/x", { method: "POST" }),
+	)
+	assert.equal(response.status, 500)
+	assert.equal(await response.json(), "Internal Server Error")
 })
 
 it("streams SSE values and closes", async () => {

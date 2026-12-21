@@ -5,6 +5,7 @@ import { z } from "zod"
 
 import { ValidationError } from "./errors.ts"
 import { procedure } from "./procedure.ts"
+import { defineState, runWithAsyncState } from "./state.ts"
 
 it("validates arguments before invoking the handler and uses transformed values", async () => {
 	let called = false
@@ -193,4 +194,38 @@ it("restricts transport values to JSON while allowing schema transforms", () => 
 	procedure(async function* () {
 		yield await Promise.resolve(new Date())
 	})
+})
+
+it("validates callable schemas before invoking the handler", async () => {
+	const schema = Object.assign(() => "unused", {
+		"~standard": z.string().transform(Number)["~standard"],
+	})
+	const run = procedure(schema, (value) => value + 1)
+	assert.equal(await run("41"), 42)
+	// @ts-expect-error Missing input must fail at runtime.
+	await assert.rejects(run(), ValidationError)
+})
+
+it("preserves request state across delayed reads and cancellation", async () => {
+	const state = defineState<string>()
+	let cleanup: string | undefined
+	const run = procedure(async function* () {
+		await Promise.resolve()
+		try {
+			for (;;) yield state.useStateOrThrow()
+		} finally {
+			cleanup = state.useStateOrThrow()
+		}
+	})
+	const stream = await runWithAsyncState(async () => {
+		state.createState("original")
+		return run()
+	})
+	const reader = stream.getReader()
+	for (let i = 0; i < 4; i++) {
+		await new Promise<void>((resolve) => setImmediate(resolve))
+		assert.equal((await reader.read()).value, "original")
+	}
+	await reader.cancel()
+	assert.equal(cleanup, "original")
 })
