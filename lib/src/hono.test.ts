@@ -274,6 +274,7 @@ describe("createRpc", () => {
 		procedure.mock.mockImplementationOnce(async () => {
 			const ctx = useContext()
 
+			assert.strictEqual(server.useRequestSignal(), ctx.req.raw.signal)
 			return Promise.resolve(ctx.req.path)
 		})
 

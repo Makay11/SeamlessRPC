@@ -15,6 +15,7 @@ import { getHashedProcedureId, getProcedureId } from "./shared/procedureId.ts"
 
 export * from "./server/errors.ts"
 export * from "./server/procedure.ts"
+export { useRequestSignal } from "./server/signal.ts"
 export * from "./server/state.ts"
 export * from "./server/validate.ts"
 export * from "./shared/eventStream.ts"

@@ -26,7 +26,9 @@ it("handles an Elysia request with parsed arguments and request context", async 
 	run.mock.mockImplementationOnce(async (_id, args) =>
 		Promise.resolve({
 			args,
-			hasContext: useContext().request.method === "POST",
+			hasContext:
+				useContext().request.method === "POST"
+				&& server.useRequestSignal() === useContext().request.signal,
 		}),
 	)
 	const rpc = await createRpc()
@@ -45,13 +47,22 @@ it("handles an Elysia request with parsed arguments and request context", async 
 
 it("validates request bodies and maps RPC errors", async () => {
 	const rpc = await createRpc()
-	const response = await rpc(fromPartial<Context>({ body: {} }), "x")
+	const response = await rpc(
+		fromPartial<Context>({
+			request: new Request("http://localhost"),
+			body: {},
+		}),
+		"x",
+	)
 	assert.equal(response.status, 400)
 	assert.equal(await response.json(), "Invalid request body")
 })
 
 it("handles void results, request hooks and custom errors", async () => {
-	const ctx = fromPartial<Context>({ body: [] })
+	const ctx = fromPartial<Context>({
+		request: new Request("http://localhost"),
+		body: [],
+	})
 	const rpc = await createRpc({
 		onRequest: () => {
 			throw new Error("failed")
@@ -89,7 +100,13 @@ it("streams SSE values and closes", async () => {
 	)
 	const response = await (
 		await createRpc()
-	)(fromPartial<Context>({ body: [] }), "x")
+	)(
+		fromPartial<Context>({
+			request: new Request("http://localhost"),
+			body: [],
+		}),
+		"x",
+	)
 	assert.equal(response.headers.get("content-type"), "text/event-stream")
 	assert.equal(
 		await response.text(),
@@ -110,7 +127,13 @@ it("cancels the source when the response is cancelled", async () => {
 	)
 	const response = await (
 		await createRpc()
-	)(fromPartial<Context>({ body: [] }), "x")
+	)(
+		fromPartial<Context>({
+			request: new Request("http://localhost"),
+			body: [],
+		}),
+		"x",
+	)
 	await response.body!.cancel()
 	assert.equal(cancelled, true)
 })
@@ -127,7 +150,13 @@ it("propagates stream errors", async () => {
 	)
 	const response = await (
 		await createRpc()
-	)(fromPartial<Context>({ body: [] }), "x")
+	)(
+		fromPartial<Context>({
+			request: new Request("http://localhost"),
+			body: [],
+		}),
+		"x",
+	)
 	await assert.rejects(response.text(), /stream failed/)
 })
 
@@ -144,7 +173,13 @@ it("streams async generator values and runs cleanup on cancellation", async () =
 	run.mock.mockImplementationOnce(async () => generate())
 	const response = await (
 		await createRpc()
-	)(fromPartial<Context>({ body: [] }), "x")
+	)(
+		fromPartial<Context>({
+			request: new Request("http://localhost"),
+			body: [],
+		}),
+		"x",
+	)
 	const reader = response.body!.getReader()
 	const decoder = new TextDecoder()
 	assert.match(decoder.decode((await reader.read()).value), /connected/)

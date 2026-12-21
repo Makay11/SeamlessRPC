@@ -10,6 +10,7 @@ import {
 	runWithAsyncState,
 } from "./server.ts"
 import { adapter } from "./server/adapter.ts"
+import { setRequestSignal } from "./server/signal.ts"
 
 export type OnRequest = (ctx: Context) => Promisable<void>
 export type OnError = (ctx: Context, error: unknown) => Promisable<Response>
@@ -32,6 +33,7 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 		runWithAsyncState(async () => {
 			try {
 				createContext(ctx)
+				setRequestSignal(ctx.req.raw.signal)
 
 				if (onRequest != null) {
 					await onRequest(ctx)
