@@ -183,9 +183,75 @@ Serve the above `src/components/Todos.ts` through Vite and you should see the ar
 
 In a real scenario you would store your data in a database rather than in the server memory, of course. The snippets above are merely illustrative.
 
+## Runtime client settings
+
+Call `configureClient` once during browser startup. Each call replaces the previous runtime settings. Omitted values fall back to the Vite plugin settings or browser defaults. Import the procedure from its server file as usual.
+
+```ts
+import { configureClient, withOptions } from "seamlessrpc/client"
+import { getTodos } from "./components/Todos.server"
+
+configureClient({
+  url: "/rpc",
+  headers: { "X-App": "todos" },
+  fetch: window.fetch.bind(window),
+  onRequest(init) {
+    const headers = new Headers(init.headers)
+    // Read the current token on every call.
+    const token = getAccessToken()
+    if (token) headers.set("Authorization", `Bearer ${token}`)
+    init.headers = headers
+  },
+  onResponse(response) {
+    console.log(response.status)
+  },
+})
+
+const controller = new AbortController()
+const load = withOptions(getTodos, {
+  signal: controller.signal,
+  timeoutMs: 5000,
+  headers: { "X-App": "dashboard" },
+})
+const pending = load()
+// Call controller.abort() when the user leaves this view.
+const todos = await pending
+```
+
+Supply your application's `getAccessToken` or omit the token hook when using cookies. Header overrides use matching key casing. The request hook runs after header merging. Preserve `init.signal` in custom fetch implementations and leave the response body available for the RPC client. Both hooks can be asynchronous. The response hook runs for success and error responses.
+
+Set `timeoutMs` globally or per call. A timeout applies to the whole fetch, including SSE consumption. Leave it unset for long-lived subscriptions. An abort normally rejects with `AbortError` and a timeout with `TimeoutError`. Aborting a request cannot undo a mutation. Server handlers can pass `useRequestSignal()` from `seamlessrpc/server` to downstream operations that support cancellation. Disconnect detection depends on the HTTP host forwarding cancellation to the incoming request.
+
+## Procedure middleware
+
+Use `createProcedure` to run a sequence of synchronous or asynchronous checks before argument validation. Throw to stop execution. Use request-scoped state to share the authenticated user with the handler. Keep the builder in a separate module outside the procedure discovery patterns.
+
+```ts
+// src/auth.ts
+import { createProcedure, UnauthorizedError } from "seamlessrpc/server"
+import { useUser } from "./session"
+
+export const protectedProcedure = createProcedure(async () => {
+  if (!(await useUser())) throw new UnauthorizedError()
+})
+```
+
+```ts
+// src/account.server.ts
+import { protectedProcedure } from "./auth"
+import { useUser } from "./session"
+
+export const profile = protectedProcedure(async () => {
+  const user = await useUser()
+  return { name: user!.name }
+})
+```
+
+Use a local builder identifier ending in `Procedure`, such as `protectedProcedure`, so Vite recognizes the export. Discovery verifies the registered procedure at runtime. Check permissions that depend on the validated arguments inside the handler.
+
 ## 📝 Input validation
 
-Every exported RPC procedure must use `procedure`. For a procedure with one argument, pass a [Standard Schema](https://standardschema.dev/) schema. For multiple arguments, pass an array of schemas in argument order. Validation runs before the handler, which receives the parsed output, including transformations and defaults. Client types use the schemas' input types.
+Declare each exported procedure with `procedure` or a builder returned by `createProcedure`. For a procedure with one argument, pass a [Standard Schema](https://standardschema.dev/) schema. For multiple arguments, pass an array of schemas in argument order. Validation runs before the handler, which receives the parsed output, including transformations and defaults. Client types use the schemas' input types.
 
 Procedure arguments, return values, and stream elements must be JSON-compatible. For example, send dates as ISO strings and convert them back on the client. A schema may transform a JSON input into a richer value for the handler. Procedures can also return `void` for a response without a body.
 
@@ -216,52 +282,36 @@ Validation failures throw `ValidationError` with JSON-compatible issue messages 
 
 ## 🚨 Errors
 
-SeamlessRPC includes the following error classes:
+The default Hono and Elysia adapters send JSON problems with a machine-readable `code`, a public `message`, and optional JSON `details`. The client exposes the parsed problem on `RpcClientError.problem` and retains the original HTTP response. Stream failures after connection use the same format in an SSE error event. The HTTP status of an established stream remains 200.
 
-- `RpcError`: The base error class for all SeamlessRPC errors.
-- `InvalidRequestBodyError`: Thrown when the request body is invalid or cannot be parsed.
-- `ValidationError`: Thrown when the input validation fails.
-- `UnauthorizedError`: Thrown when the request is unauthorized.
-- `ForbiddenError`: Thrown when the request is forbidden.
-- `ProcedureNotFoundError`: Thrown when the requested procedure is not found.
+| Code                     | HTTP status | Meaning                                            |
+| ------------------------ | ----------- | -------------------------------------------------- |
+| `INVALID_REQUEST`        | 400         | Missing or invalid argument array                  |
+| `VALIDATION`             | 400         | Validation failure with optional details           |
+| `UNAUTHORIZED`           | 401         | Authentication required                            |
+| `FORBIDDEN`              | 403         | Access denied                                      |
+| `NOT_FOUND`              | 404         | Unknown procedure                                  |
+| `UNSUPPORTED_MEDIA_TYPE` | 415         | Expected JSON                                      |
+| `RPC_ERROR`              | 500         | Explicit public RPC error                          |
+| `INTERNAL`               | 500         | Unexpected exception with a generic client message |
 
-You can throw any error in your functions:
+```ts
+import { RpcClientError } from "seamlessrpc/client"
 
-```typescript
-// src/components/Todos.server.ts
-import {
-  procedure,
-  ValidationError,
-  UnauthorizedError,
-  ForbiddenError,
-} from "seamlessrpc/server"
-
-export const createTodo = procedure(() => {
-  // if text is invalid
-  throw new ValidationError("Invalid text")
-
-  // if user is not authenticated
-  throw new UnauthorizedError()
-
-  // if user is not allowed to perform an action
-  throw new ForbiddenError()
-
-  // custom error
-  throw new Error("Something went wrong")
-})
+try {
+  await createTodo(text)
+} catch (error) {
+  if (error instanceof RpcClientError && error.problem?.code === "VALIDATION") {
+    showValidationIssues(error.problem.details)
+  } else {
+    throw error
+  }
+}
 ```
 
-The included [Hono](https://hono.dev/) adapter maps errors to HTTP status codes in the following manner, by default:
+Custom responses, proxy failures, and errors handled by a framework before the RPC adapter runs may lack a problem. Narrow `details` before using it. The client exports `RpcProblem<Details>` for validated payloads. Keep expected business outcomes in `Result` when callers should handle them as return values.
 
-- `RpcError` -> `500 Internal Server Error`
-- `InvalidRequestBodyError` -> `400 Bad Request`
-- `ValidationError` -> `400 Bad Request`
-- `UnauthorizedError` -> `401 Unauthorized`
-- `ForbiddenError` -> `403 Forbidden`
-- `ProcedureNotFoundError` -> `404 Not Found`
-- Custom errors -> `500 Internal Server Error`
-
-However, it also allows you to provide a custom error handler to handle errors in a different way. This is covered in the [Hono section](#-hono) below.
+Both adapters accept `onDiagnostic(error)` for private reporting of unexpected failures. The default is `console.error`. A custom `onError(ctx, error)` takes responsibility for the complete HTTP response and reporting before streaming begins.
 
 ## 📦 Async server state
 
@@ -458,7 +508,7 @@ Take a look at [sandbox/src/components/OnlineChat.vue](https://github.com/Makay1
 
 ### Elysia
 
-Install Elysia and mount the RPC handler on a POST route. Elysia parses the request body before the handler runs.
+Install Elysia and mount the RPC handler on a POST route. The adapter uses the parsed request body and reads JSON itself if Elysia skipped parsing.
 
 ```ts
 import { Elysia } from "elysia"
@@ -470,7 +520,7 @@ const app = new Elysia().post("/rpc/*", async (ctx) =>
 )
 ```
 
-The adapter accepts `files`, `onRequest`, and `onError` options like the Hono adapter. `useContext()` from `seamlessrpc/elysia` accesses the current Elysia context within a procedure. It supports ordinary responses and SSE streams.
+The adapter accepts `files`, `onRequest`, `onDiagnostic`, and `onError` options like the Hono adapter. `useContext()` from `seamlessrpc/elysia` accesses the current Elysia context within a procedure. It supports ordinary responses and SSE streams.
 
 ### <img src="icons/logos--hono.svg" alt="" height="18"> Hono
 
@@ -507,6 +557,7 @@ serve(
 
 The `createRpc` function accepts an optional object with the following optional properties:
 
+- `onDiagnostic` receives unexpected exceptions for private reporting
 - `onRequest`: an async function that is called before each RPC request
 - `onError`: an async function that is called when an error occurs during an RPC request
 - `files`: an object with the following optional properties:
@@ -540,7 +591,6 @@ These are RPC procedure IDs. The HTTP route and method are configured separately
 ```typescript
 // src/server.ts
 import { createRpc } from "seamlessrpc/hono"
-import { RpcError, getHttpStatusCode } from "seamlessrpc/server"
 
 const rpc = await createRpc({
   async onRequest(ctx) {
@@ -548,21 +598,8 @@ const rpc = await createRpc({
     // like initializing async server state
   },
 
-  async onError(ctx, error) {
-    // do something when an error occurs
-
-    // log the error
+  onDiagnostic(error) {
     console.error(error)
-
-    // keep default error handling behavior
-    if (error instanceof RpcError) {
-      return ctx.json(error, getHttpStatusCode(error))
-    } else {
-      throw error
-    }
-
-    // or send custom response
-    return ctx.json("Something went wrong", 500)
   },
 
   files: {
