@@ -70,4 +70,5 @@ jobs:
       - run: pnpm type-check
       - run: pnpm test
       - run: pnpm exec tsc -p tsconfig.lib.json
+      - run: pnpm test:api
       - run: pnpm integration

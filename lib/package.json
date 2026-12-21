@@ -64,10 +64,11 @@
 		"format": "prettier --write .. --ignore-path .gitignore --ignore-path ../sandbox/.gitignore --ignore-path .prettierignore",
 		"format:check": "prettier --check .. --ignore-path .gitignore --ignore-path ../sandbox/.gitignore --ignore-path .prettierignore",
 		"build": "node -e \"require('node:fs').rmSync('dist', {recursive:true,force:true})\" && tsc -p tsconfig.lib.json",
-		"postbuild": "pnpm validate && pnpm integration && publint",
+		"postbuild": "pnpm validate && pnpm test:api && pnpm integration && publint",
 		"integration": "node integration/run.mjs",
 		"browser": "node integration/run.mjs --browser",
 		"size": "node integration/size.mjs",
+		"test:api": "tsc -p integration/tsconfig.json",
 		"prepublish": "pnpm build"
 	},
 	"dependencies": {
