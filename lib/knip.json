@@ -1,6 +1,6 @@
 {
 	"$schema": "https://unpkg.com/knip@6/schema.json",
 
-	"entry": ["src/{client,hono,result,server,vite,vue,zod}.ts!"],
+	"entry": ["src/{client,elysia,hono,result,server,vite,vue}.ts!"],
 	"project": ["src/**/*.{ts,vue}!", "!src/**/*.test.ts"]
 }

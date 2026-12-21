@@ -16,7 +16,7 @@
 
 - Add an Elysia adapter with request context and SSE support
 - Accept async iterables from procedures as SSE streams
-- Add support for Hono 5
+- Require Hono 5 for the Hono adapter
 - Allow `ok()` as shorthand for `ok(null)`
 - Add Standard Schema validation with support for parsed output and asynchronous schemas
 - Add a procedure wrapper that validates arguments using one schema or an array of schemas before invoking the handler
