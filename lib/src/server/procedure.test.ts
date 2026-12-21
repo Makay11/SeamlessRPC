@@ -4,7 +4,7 @@ import { it } from "node:test"
 import { z } from "zod"
 
 import { ValidationError } from "./errors.ts"
-import { procedure } from "./procedure.ts"
+import { createProcedure, isProcedure, procedure } from "./procedure.ts"
 import { defineState, runWithAsyncState } from "./state.ts"
 
 it("validates arguments before invoking the handler and uses transformed values", async () => {
@@ -228,4 +228,29 @@ it("preserves request state across delayed reads and cancellation", async () => 
 	}
 	await reader.cancel()
 	assert.equal(cleanup, "original")
+})
+
+it("runs guards in order before validation and stops on denial", async () => {
+	const calls: Array<string> = []
+	let allowed = false
+	const protectedProcedure = createProcedure(
+		async () => {
+			await Promise.resolve()
+			calls.push("first")
+		},
+		() => {
+			calls.push("second")
+			if (!allowed) throw new Error("denied")
+		},
+	)
+	const run = protectedProcedure(z.string().transform(Number), (value) => {
+		calls.push("handler")
+		return value + 1
+	})
+	assert(isProcedure(run))
+	await assert.rejects(run("1"), /denied/)
+	assert.deepEqual(calls, ["first", "second"])
+	allowed = true
+	assert.equal(await run("41"), 42)
+	assert.deepEqual(calls.slice(2), ["first", "second", "handler"])
 })

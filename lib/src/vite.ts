@@ -82,7 +82,8 @@ export function rpc({
 								declaration.id.type !== "Identifier"
 								|| declaration.init?.type !== "CallExpression"
 								|| declaration.init.callee.type !== "Identifier"
-								|| declaration.init.callee.name !== "procedure"
+								|| (declaration.init.callee.name !== "procedure"
+									&& !declaration.init.callee.name.endsWith("Procedure"))
 							)
 								throw new Error("All exports must be procedure declarations.")
 							procedures.add(declaration.id.name)

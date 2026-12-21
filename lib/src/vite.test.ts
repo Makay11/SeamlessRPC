@@ -189,6 +189,13 @@ export const hello = rpc("foo.server/hello")
 			)!,
 			/export const foo = rpc/,
 		)
+		assert.match(
+			plugin.transform(
+				"export const foo = protectedProcedure(handler)",
+				"/root/src/foo.server.ts",
+			)!,
+			/export const foo = rpc/,
+		)
 		for (const code of [
 			"export const { foo } = procedure(schema, handler)",
 			"export let foo",
