@@ -6,15 +6,15 @@ import type { Context } from "elysia"
 import { Elysia } from "elysia"
 
 import * as server from "./server.ts"
+import { adapter } from "./server/adapter.ts"
 
 const run =
 	mock.fn<
 		ReturnType<typeof server.createRpc> extends Promise<infer T> ? T : never
 	>()
-const createCoreRpc = mock.fn<typeof server.createRpc>(async () =>
+const createCoreRpc = mock.method(adapter, "createRpc", async () =>
 	Promise.resolve(run),
 )
-mock.module("./server.ts", { exports: { ...server, createRpc: createCoreRpc } })
 const { createRpc, useContext } = await import("./elysia.ts")
 
 beforeEach(() => {

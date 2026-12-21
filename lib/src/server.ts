@@ -1,12 +1,10 @@
-/* node:coverage disable */ // coverage seems broken for this file
-
 import { resolve } from "node:path"
 
 import { glob } from "tinyglobby"
 import type { JsonValue } from "type-fest"
 
 import { ProcedureNotFoundError } from "./server/errors.ts"
-import { importModule } from "./server/importModule.ts"
+import { loader } from "./server/importModule.ts"
 import { isProcedure } from "./server/procedure.ts"
 import {
 	DEFAULT_EXCLUDE,
@@ -59,7 +57,7 @@ export async function createRpc({
 		paths.map(async (path) => {
 			const absolutePath = resolve(rootDir, path)
 
-			const module = await importModule(absolutePath)
+			const module = await loader.importModule(absolutePath)
 			const routes: Array<ReportedRoute> = []
 
 			for (const exportName in module) {
@@ -88,20 +86,12 @@ export async function createRpc({
 	)
 
 	if (logProcedures) {
-		const files = [...routesByFile].sort(([a], [b]) =>
-			a < b ? -1
-			: a > b ? 1
-			: 0,
-		)
+		const files = [...routesByFile].sort(([a], [b]) => a.localeCompare(b))
 		const lines = ["SeamlessRPC procedures:"]
 		for (const [fileIndex, [filePath, routes]] of files.entries()) {
 			const lastFile = fileIndex === files.length - 1
 			lines.push(`${lastFile ? "└" : "├"} ${filePath}`)
-			routes.sort((a, b) =>
-				a.exportName < b.exportName ? -1
-				: a.exportName > b.exportName ? 1
-				: 0,
-			)
+			routes.sort((a, b) => a.exportName.localeCompare(b.exportName))
 			const fileIndent = lastFile ? "  " : "│ "
 			for (const [index, route] of routes.entries()) {
 				const last = index === routes.length - 1

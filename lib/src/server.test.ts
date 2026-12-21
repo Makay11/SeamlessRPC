@@ -4,7 +4,7 @@ import { beforeEach, describe, it, mock } from "node:test"
 import type { glob as _glob } from "tinyglobby"
 import { z } from "zod"
 
-import type { importModule as _importModule } from "./server/importModule.ts"
+import { loader } from "./server/importModule.ts"
 import { procedure } from "./server/procedure.ts"
 import {
 	DEFAULT_EXCLUDE,
@@ -24,21 +24,12 @@ mock.module("tinyglobby", {
 	},
 })
 
-const importModule = mock.fn<typeof _importModule>(
-	/* node:coverage ignore next 3 */
-	() => {
-		throw new Error("Missing mock implementation.")
-	},
-)
+const importModule = mock.method(loader, "importModule", () => {
+	throw new Error("Missing mock implementation.")
+})
 
 beforeEach(() => {
 	importModule.mock.resetCalls()
-})
-
-mock.module("./server/importModule.ts", {
-	exports: {
-		importModule,
-	},
 })
 
 const { createRpc } = await import("./server.ts")
@@ -225,4 +216,20 @@ describe("createRpc", () => {
 			},
 		)
 	})
+})
+
+it("rejects duplicate IDs across extensions", async () => {
+	glob.mock.mockImplementationOnce(async () =>
+		Promise.resolve(["a.js", "a.ts"]),
+	)
+	for (const i of [0, 1])
+		importModule.mock.mockImplementationOnce(
+			async () => Promise.resolve({ run: procedure(() => 1) }),
+			i,
+		)
+	await assert.rejects(createRpc(), /already defined/)
+})
+it("reports unknown procedure IDs", async () => {
+	const rpc = await createRpc({ logProcedures: false })
+	await assert.rejects(rpc("missing", []), /Procedure not found/)
 })

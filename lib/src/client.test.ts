@@ -51,12 +51,9 @@ describe("rpc", () => {
 
 		window = globalThis.window = {} as typeof globalThis.window
 
-		fetch = globalThis.fetch = mock.fn(
-			/* node:coverage ignore next 3 */
-			() => {
-				throw new Error("Missing mock implementation.")
-			},
-		)
+		fetch = globalThis.fetch = mock.fn(() => {
+			throw new Error("Missing mock implementation.")
+		})
 	})
 
 	function mockResponse(response: Response) {

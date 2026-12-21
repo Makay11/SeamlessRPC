@@ -3,14 +3,13 @@ import { streamSSE } from "hono/streaming"
 import type { JsonValue, Promisable } from "type-fest"
 
 import {
-	createRpc as _createRpc,
 	defineState,
-	getHttpStatusCode,
 	InvalidRequestBodyError,
 	type Options as RpcOptions,
 	RpcError,
 	runWithAsyncState,
 } from "./server.ts"
+import { adapter } from "./server/adapter.ts"
 
 export type OnRequest = (ctx: Context) => Promisable<void>
 export type OnError = (ctx: Context, error: unknown) => Promisable<Response>
@@ -27,7 +26,7 @@ const { createState: createContext, useStateOrThrow: useContext } =
 export { useContext }
 
 export async function createRpc({ onRequest, onError, files }: Options = {}) {
-	const rpc = await _createRpc(files)
+	const rpc = await adapter.createRpc(files)
 
 	return async (ctx: Context, procedureId: string) =>
 		runWithAsyncState(async () => {
@@ -108,7 +107,7 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 				}
 
 				if (error instanceof RpcError) {
-					return ctx.json(error, getHttpStatusCode(error))
+					return ctx.json(error, adapter.getHttpStatusCode(error))
 				}
 
 				throw error

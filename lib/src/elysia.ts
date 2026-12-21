@@ -2,14 +2,13 @@ import type { Context } from "elysia"
 import type { JsonValue, Promisable } from "type-fest"
 
 import {
-	createRpc as createCoreRpc,
 	defineState,
-	getHttpStatusCode,
 	InvalidRequestBodyError,
 	type Options as RpcOptions,
 	RpcError,
 	runWithAsyncState,
 } from "./server.ts"
+import { adapter } from "./server/adapter.ts"
 
 export type OnRequest = (ctx: Context) => Promisable<void>
 export type OnError = (ctx: Context, error: unknown) => Promisable<Response>
@@ -24,7 +23,7 @@ const { createState: createContext, useStateOrThrow: useContext } =
 export { useContext }
 
 export async function createRpc({ onRequest, onError, files }: Options = {}) {
-	const rpc = await createCoreRpc(files)
+	const rpc = await adapter.createRpc(files)
 	return async (ctx: Context, procedureId: string): Promise<Response> =>
 		runWithAsyncState(async () => {
 			try {
@@ -38,7 +37,9 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 			} catch (error) {
 				if (onError != null) return onError(ctx, error)
 				if (error instanceof RpcError)
-					return Response.json(error, { status: getHttpStatusCode(error) })
+					return Response.json(error, {
+						status: adapter.getHttpStatusCode(error),
+					})
 				return Response.json("Internal Server Error", { status: 500 })
 			}
 		})

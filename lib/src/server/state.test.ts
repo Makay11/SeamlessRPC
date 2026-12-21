@@ -152,7 +152,6 @@ describe("defineState", () => {
 	})
 })
 
-/* node:coverage ignore next 3 */
 function noop() {
 	// do nothing
 }

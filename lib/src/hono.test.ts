@@ -3,41 +3,30 @@ import { beforeEach, describe, it, mock } from "node:test"
 
 import { EventSourceParserStream } from "eventsource-parser/stream"
 import { Hono } from "hono"
+import type { JsonValue } from "type-fest"
 
 import type { OnError, OnRequest, Options } from "./hono.ts"
 import * as server from "./server.ts"
+import { adapter } from "./server/adapter.ts"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const procedure = mock.fn<(...args: Array<any>) => Promise<any>>(
-	/* node:coverage ignore next 3 */
-	() => {
-		throw new Error("Missing mock implementation.")
-	},
-)
+const procedure = mock.fn<(...args: Array<any>) => Promise<any>>(() => {
+	throw new Error("Missing mock implementation.")
+})
 
-const _createRpc = mock.fn<typeof server.createRpc>(async () =>
-	Promise.resolve(async (_procedureId, args) => {
+const _createRpc = mock.method(adapter, "createRpc", async () =>
+	Promise.resolve(async (_procedureId: string, args: Array<JsonValue>) => {
 		// eslint-disable-next-line @typescript-eslint/no-unsafe-return
 		return procedure(...args)
 	}),
 )
 
-const getHttpStatusCode = mock.fn<typeof server.getHttpStatusCode>(
-	server.getHttpStatusCode,
-)
+const getHttpStatusCode = mock.method(adapter, "getHttpStatusCode")
 
 beforeEach(() => {
 	procedure.mock.resetCalls()
 	_createRpc.mock.resetCalls()
 	getHttpStatusCode.mock.resetCalls()
-})
-
-mock.module("./server.ts", {
-	exports: {
-		...server,
-		createRpc: _createRpc,
-		getHttpStatusCode,
-	},
 })
 
 const { createRpc, useContext } = await import("./hono.ts")
