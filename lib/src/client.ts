@@ -2,6 +2,9 @@ import { EventSourceParserStream } from "eventsource-parser/stream"
 import type { JsonValue, Promisable } from "type-fest"
 
 import { eventStream } from "./shared/eventStream.ts"
+import { parseProblem, type RpcProblem } from "./shared/problem.ts"
+
+export type { RpcProblem } from "./shared/problem.ts"
 
 declare const __SEAMLESSRPC_URL: string
 declare const __SEAMLESSRPC_CREDENTIALS: RequestCredentials
@@ -9,9 +12,11 @@ declare const __SEAMLESSRPC_SSE: boolean
 
 export class RpcClientError extends Error {
 	public response
+	readonly problem: RpcProblem | undefined
 
-	constructor(response: Response) {
-		super(response.statusText)
+	constructor(response: Response, problem?: RpcProblem) {
+		super(problem?.message ?? response.statusText)
+		this.problem = problem
 		this.response = response
 	}
 }
@@ -78,7 +83,14 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 			throw error
 		}
 		if (!response.ok) {
-			throw new RpcClientError(response)
+			const body =
+				(
+					response.headers.get("content-type")?.includes("application/json")
+					=== true
+				) ?
+					parseProblem(await response.clone().text())
+				:	undefined
+			throw new RpcClientError(response, body)
 		}
 
 		if (response.status === 204) {
@@ -113,7 +125,12 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 								if (message.event === "connected") return
 
 								if (message.event === "error") {
-									error(new Error(message.data))
+									const body = parseProblem(message.data)
+									error(
+										body != null ?
+											new RpcClientError(response, body)
+										:	new Error(message.data),
+									)
 									return
 								}
 

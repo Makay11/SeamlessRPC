@@ -114,7 +114,10 @@ describe("createRpc", () => {
 
 		assert.strictEqual(response.status, 400)
 
-		assert.strictEqual(await response.json(), "Invalid request body")
+		assert.deepStrictEqual(await response.json(), {
+			code: "INVALID_REQUEST",
+			message: "Invalid request body",
+		})
 	})
 
 	it("returns 400 if the request body is not an array", async () => {
@@ -128,7 +131,10 @@ describe("createRpc", () => {
 
 		assert.strictEqual(response.status, 400)
 
-		assert.strictEqual(await response.json(), "Invalid request body")
+		assert.deepStrictEqual(await response.json(), {
+			code: "INVALID_REQUEST",
+			message: "Invalid request body",
+		})
 	})
 
 	it("returns 204 if the procedure returns undefined", async () => {
@@ -238,7 +244,7 @@ describe("createRpc", () => {
 		assert(rpcError instanceof server.RpcError)
 	})
 
-	it("returns the original error when the procedure throws an Error", async (t) => {
+	it("reports unexpected errors privately", async (t) => {
 		procedure.mock.mockImplementationOnce(async () =>
 			Promise.reject(new Error("fake_error")),
 		)
@@ -509,7 +515,10 @@ describe("createRpc", () => {
 				value: {
 					id: undefined,
 					event: "error",
-					data: "Internal Server Error",
+					data: JSON.stringify({
+						code: "INTERNAL",
+						message: "Internal Server Error",
+					}),
 				},
 			})
 		})
@@ -570,7 +579,7 @@ it("preserves explicit public RPC errors in SSE", async () => {
 		headers: { "Content-Type": "application/json" },
 		body: "[]",
 	})
-	assert.match(await response.text(), /event: error\ndata: Unauthorized/)
+	assert.match(await response.text(), /event: error\ndata: .*UNAUTHORIZED/)
 })
 
 it("rejects a missing media type", async () => {

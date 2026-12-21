@@ -119,6 +119,22 @@ describe("rpc", () => {
 		)
 	})
 
+	it("exposes typed problems while preserving the original response", async () => {
+		const body = { code: "VALIDATION", message: "invalid", details: ["field"] }
+		const response = Response.json(body, { status: 400 })
+		mockResponse(response)
+		await assert.rejects(rpc("bad")(), { problem: body })
+		assert.deepStrictEqual(await response.json(), body)
+	})
+	it("accepts nonstandard JSON failures", async () => {
+		mockResponse(
+			new Response("bad", {
+				status: 500,
+				headers: { "content-type": "application/json" },
+			}),
+		)
+		await assert.rejects(rpc("bad")(), RpcClientError)
+	})
 	it("returns undefined if the response is 204", async () => {
 		mockResponse(new Response(null, { status: 204 }))
 
@@ -314,6 +330,17 @@ describe("rpc", () => {
 			await assert.rejects(reader.read(), new Error('"Something went wrong."'))
 		})
 
+		it("decodes typed stream errors", async () => {
+			const reader = (await execute()).getReader()
+			responseStreamController.enqueue(
+				encoder.encode(
+					'event:error\ndata:{"code":"INTERNAL","message":"failed"}\n\n',
+				),
+			)
+			await assert.rejects(reader.read(), {
+				problem: { code: "INTERNAL", message: "failed" },
+			})
+		})
 		it("errors the stream when the response stream errors", async () => {
 			const stream = await execute()
 

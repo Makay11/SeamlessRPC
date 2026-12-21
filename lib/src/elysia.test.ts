@@ -49,18 +49,25 @@ it("validates request bodies and maps RPC errors", async () => {
 	const rpc = await createRpc()
 	const response = await rpc(
 		fromPartial<Context>({
-			request: new Request("http://localhost"),
+			request: new Request("http://localhost", {
+				headers: { "Content-Type": "application/json" },
+			}),
 			body: {},
 		}),
 		"x",
 	)
 	assert.equal(response.status, 400)
-	assert.equal(await response.json(), "Invalid request body")
+	assert.deepEqual(await response.json(), {
+		code: "INVALID_REQUEST",
+		message: "Invalid request body",
+	})
 })
 
 it("handles void results, request hooks and custom errors", async () => {
 	const ctx = fromPartial<Context>({
-		request: new Request("http://localhost"),
+		request: new Request("http://localhost", {
+			headers: { "Content-Type": "application/json" },
+		}),
 		body: [],
 	})
 	const rpc = await createRpc({
@@ -84,7 +91,10 @@ it("keeps unexpected errors private in Elysia responses", async () => {
 		new Request("http://localhost/rpc/x", { method: "POST" }),
 	)
 	assert.equal(response.status, 500)
-	assert.equal(await response.json(), "Internal Server Error")
+	assert.deepEqual(await response.json(), {
+		code: "INTERNAL",
+		message: "Internal Server Error",
+	})
 })
 
 it("streams SSE values and closes", async () => {
@@ -102,7 +112,9 @@ it("streams SSE values and closes", async () => {
 		await createRpc()
 	)(
 		fromPartial<Context>({
-			request: new Request("http://localhost"),
+			request: new Request("http://localhost", {
+				headers: { "Content-Type": "application/json" },
+			}),
 			body: [],
 		}),
 		"x",
@@ -129,7 +141,9 @@ it("cancels the source when the response is cancelled", async () => {
 		await createRpc()
 	)(
 		fromPartial<Context>({
-			request: new Request("http://localhost"),
+			request: new Request("http://localhost", {
+				headers: { "Content-Type": "application/json" },
+			}),
 			body: [],
 		}),
 		"x",
@@ -152,12 +166,14 @@ it("propagates stream errors", async () => {
 		await createRpc()
 	)(
 		fromPartial<Context>({
-			request: new Request("http://localhost"),
+			request: new Request("http://localhost", {
+				headers: { "Content-Type": "application/json" },
+			}),
 			body: [],
 		}),
 		"x",
 	)
-	await assert.rejects(response.text(), /stream failed/)
+	assert.match(await response.text(), /event: error\ndata: .*INTERNAL/)
 })
 
 it("streams async generator values and runs cleanup on cancellation", async () => {
@@ -175,7 +191,9 @@ it("streams async generator values and runs cleanup on cancellation", async () =
 		await createRpc()
 	)(
 		fromPartial<Context>({
-			request: new Request("http://localhost"),
+			request: new Request("http://localhost", {
+				headers: { "Content-Type": "application/json" },
+			}),
 			body: [],
 		}),
 		"x",
@@ -186,4 +204,32 @@ it("streams async generator values and runs cleanup on cancellation", async () =
 	assert.match(decoder.decode((await reader.read()).value), /first/)
 	await reader.cancel()
 	assert.equal(cleaned, true)
+})
+
+it("reports private failures and returns validation details", async () => {
+	const diagnostics: Array<unknown> = []
+	const rpc = await createRpc({
+		onDiagnostic(error) {
+			diagnostics.push(error)
+		},
+	})
+	const ctx = fromPartial<Context>({
+		request: new Request("http://localhost", {
+			headers: { "Content-Type": "application/json" },
+		}),
+		body: [],
+	})
+	run.mock.mockImplementationOnce(async () =>
+		Promise.reject(new server.ValidationError({ field: "name" })),
+	)
+	assert.deepEqual(await (await rpc(ctx, "x")).json(), {
+		code: "VALIDATION",
+		message: "Validation error",
+		details: { field: "name" },
+	})
+	run.mock.mockImplementationOnce(async () =>
+		Promise.reject(new Error("secret")),
+	)
+	assert.equal((await rpc(ctx, "x")).status, 500)
+	assert.deepEqual(diagnostics, [new Error("secret")])
 })
