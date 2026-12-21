@@ -66,6 +66,7 @@
 		"build": "node -e \"require('node:fs').rmSync('dist', {recursive:true,force:true})\" && tsc -p tsconfig.lib.json",
 		"postbuild": "pnpm validate && pnpm integration && publint",
 		"integration": "node integration/run.mjs",
+		"browser": "node integration/run.mjs --browser",
 		"prepublish": "pnpm build"
 	},
 	"dependencies": {
@@ -94,6 +95,7 @@
 		"eslint-plugin-simple-import-sort": "^14.0.0",
 		"hono": "^5.0.3",
 		"knip": "^6.57.0",
+		"playwright-core": "^1.66.1",
 		"prettier": "^3.10.3",
 		"publint": "^0.3.25",
 		"typescript": "npm:@typescript/typescript6@^6.0.2",

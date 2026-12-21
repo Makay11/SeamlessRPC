@@ -28,6 +28,9 @@ jobs:
       - name: Build and validate library
         run: pnpm build
         working-directory: lib
+      - name: Test production bundles in Chrome
+        working-directory: lib
+        run: CHROME_PATH="$(command -v google-chrome)" pnpm browser
       - name: Install sandbox dependencies
         run: pnpm install --frozen-lockfile
         working-directory: sandbox
