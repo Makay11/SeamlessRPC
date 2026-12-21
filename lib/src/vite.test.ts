@@ -1,4 +1,5 @@
 import assert from "node:assert"
+import { resolve } from "node:path"
 import { beforeEach, describe, it, mock } from "node:test"
 
 import { fromPartial } from "@total-typescript/shoehorn"
@@ -11,6 +12,7 @@ import {
 	DEFAULT_ROOT_DIR,
 } from "./shared/defaults.ts"
 
+const root = vite.normalizePath(resolve("test-root"))
 const createFilter = mock.fn(vite.createFilter)
 
 beforeEach(() => {
@@ -98,7 +100,7 @@ describe("rpc", () => {
 		assert.strictEqual(createFilter.mock.callCount(), 0)
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -110,15 +112,18 @@ describe("rpc", () => {
 			DEFAULT_INCLUDE,
 			DEFAULT_EXCLUDE,
 			{
-				resolve: `/root/${DEFAULT_ROOT_DIR}`,
+				resolve: resolve(root, DEFAULT_ROOT_DIR),
 			},
 		])
 
 		assert(filter != null)
 
-		assert.strictEqual(filter(`/root/${DEFAULT_ROOT_DIR}/foo.server.ts`), true)
+		assert.strictEqual(
+			filter(`${root}/${DEFAULT_ROOT_DIR}/foo.server.ts`),
+			true,
+		)
 
-		assert.strictEqual(filter("/root/random-dir/foo.server.ts"), false)
+		assert.strictEqual(filter(`${root}/random-dir/foo.server.ts`), false)
 		assert.strictEqual(filter("/random-root/src/foo.server.ts"), false)
 	})
 
@@ -132,7 +137,7 @@ describe("rpc", () => {
 		assert.strictEqual(createFilter.mock.callCount(), 0)
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -144,7 +149,7 @@ describe("rpc", () => {
 			"./**/*.custom.ts",
 			"./**/exclude/*.custom.ts",
 			{
-				resolve: "/root/custom-dir",
+				resolve: resolve(root, "custom-dir"),
 			},
 		])
 	})
@@ -155,7 +160,7 @@ describe("rpc", () => {
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -165,7 +170,7 @@ describe("rpc", () => {
 			export const hello = procedure(async () => "world")
 		`
 
-		const transformedCode = plugin.transform(code, "/root/src/foo.server.ts")
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(
 			transformedCode,
@@ -179,20 +184,20 @@ export const hello = rpc("foo.server/hello")
 	it("transforms procedure exports and rejects other variable exports", () => {
 		const plugin = rpc()
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 		assert.match(
 			plugin.transform(
 				"export const foo = procedure(schema, handler)",
-				"/root/src/foo.server.ts",
+				`${root}/src/foo.server.ts`,
 			)!,
 			/export const foo = rpc/,
 		)
 		assert.match(
 			plugin.transform(
 				"export const foo = protectedProcedure(handler)",
-				"/root/src/foo.server.ts",
+				`${root}/src/foo.server.ts`,
 			)!,
 			/export const foo = rpc/,
 		)
@@ -202,7 +207,7 @@ export const hello = rpc("foo.server/hello")
 			"export const foo = object.procedure(schema, handler)",
 			"export const foo = other(schema, handler)",
 		]) {
-			assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"))
+			assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`))
 		}
 	})
 
@@ -213,7 +218,7 @@ export const hello = rpc("foo.server/hello")
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -223,7 +228,7 @@ export const hello = rpc("foo.server/hello")
 
 		const transformedCode = plugin.transform(
 			code,
-			"/root/src/excluded/foo.server.ts",
+			`${root}/src/excluded/foo.server.ts`,
 		)
 
 		assert.strictEqual(transformedCode, undefined)
@@ -236,7 +241,7 @@ export const hello = rpc("foo.server/hello")
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -246,7 +251,7 @@ export const hello = rpc("foo.server/hello")
 			export const hello = procedure(async () => "world")
 		`
 
-		const transformedCode = plugin.transform(code, "/root/src/foo.server.ts")
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(
 			transformedCode,
@@ -263,7 +268,7 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "production",
 		} as ResolvedConfig)
 
@@ -273,7 +278,7 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 			export const hello = procedure(async () => "world")
 		`
 
-		const transformedCode = plugin.transform(code, "/root/src/foo.server.ts")
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(
 			transformedCode,
@@ -291,7 +296,7 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "production",
 		} as ResolvedConfig)
 
@@ -301,7 +306,7 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 			export const hello = procedure(async () => "world")
 		`
 
-		const transformedCode = plugin.transform(code, "/root/src/foo.server.ts")
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(
 			transformedCode,
@@ -318,7 +323,7 @@ export const hello = rpc("foo.server/hello")
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -328,7 +333,7 @@ export const hello = rpc("foo.server/hello")
 		}
 	`
 
-		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
 			message: "Default exports are not allowed.",
 		})
 	})
@@ -339,13 +344,13 @@ export const hello = rpc("foo.server/hello")
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
 		const code = `export * from "./other"`
 
-		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
 			message: "All exports must be procedure declarations.",
 		})
 	})
@@ -353,7 +358,7 @@ export const hello = rpc("foo.server/hello")
 	it("rejects indirect exports", () => {
 		const plugin = rpc({ rootDir: "src" })
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -364,7 +369,7 @@ export const hello = rpc("foo.server/hello")
 		export { foo }
 	`
 
-		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
 			message: "All exports must be procedure declarations.",
 		})
 	})
@@ -375,13 +380,13 @@ export const hello = rpc("foo.server/hello")
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
 		const code = `export const foo = "bar"`
 
-		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
 			message: "All exports must be procedure declarations.",
 		})
 	})
@@ -392,7 +397,7 @@ export const hello = rpc("foo.server/hello")
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -402,7 +407,7 @@ export const hello = rpc("foo.server/hello")
 		}
 	`
 
-		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
 			message: "All exports must be procedure declarations.",
 		})
 	})
@@ -410,7 +415,7 @@ export const hello = rpc("foo.server/hello")
 	it("rejects async generator function exports", () => {
 		const plugin = rpc({ rootDir: "src" })
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -420,7 +425,7 @@ export const hello = rpc("foo.server/hello")
 		}
 	`
 
-		assert.throws(() => plugin.transform(code, "/root/src/foo.server.ts"), {
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
 			message: "All exports must be procedure declarations.",
 		})
 	})
@@ -431,13 +436,13 @@ export const hello = rpc("foo.server/hello")
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
 		const code = ``
 
-		const transformedCode = plugin.transform(code, "/root/src/foo.server.ts")
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(transformedCode, `export {}`)
 	})
@@ -446,12 +451,12 @@ export const hello = rpc("foo.server/hello")
 it("avoids client import collisions and escapes paths", () => {
 	const plugin = rpc()
 	plugin.configResolved.call(configResolvedCtx, {
-		root: "/root",
+		root,
 		mode: "development",
 	} as ResolvedConfig)
 	const code = plugin.transform(
 		"export const rpc = procedure(() => 1), _rpc = procedure(() => 2)",
-		'/root/src/a"b.server.ts',
+		`${root}/src/a"b.server.ts`,
 	)!
 	assert.match(code, /import \{ rpc as __rpc \}/)
 	assert(code.includes(JSON.stringify('a"b.server/rpc')))

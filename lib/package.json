@@ -59,11 +59,11 @@
 		"type-check:watch": "tsc -p tsconfig.test.json --watch",
 		"lint": "eslint --max-warnings=0",
 		"lint:fix": "pnpm lint --fix",
-		"test": "node --test --experimental-test-coverage --experimental-test-module-mocks --disable-warning=ExperimentalWarning --test-coverage-include='src/**/*.ts' --test-coverage-exclude='src/**/*.test.ts' --test-coverage-include-all --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100",
+		"test": "node --test --experimental-test-coverage --experimental-test-module-mocks --disable-warning=ExperimentalWarning --test-coverage-include=\"src/**/*.ts\" --test-coverage-exclude=\"src/**/*.test.ts\" --test-coverage-include-all --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100",
 		"test:watch": "node --test --watch --experimental-test-module-mocks --disable-warning=ExperimentalWarning",
 		"format": "prettier --write .. --ignore-path .gitignore --ignore-path ../sandbox/.gitignore --ignore-path .prettierignore",
 		"format:check": "prettier --check .. --ignore-path .gitignore --ignore-path ../sandbox/.gitignore --ignore-path .prettierignore",
-		"build": "rm -rf dist/* && tsc -p tsconfig.lib.json",
+		"build": "node -e \"require('node:fs').rmSync('dist', {recursive:true,force:true})\" && tsc -p tsconfig.lib.json",
 		"postbuild": "pnpm validate && pnpm integration && publint",
 		"integration": "node integration/run.mjs",
 		"prepublish": "pnpm build"
