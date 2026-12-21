@@ -695,7 +695,22 @@ For development, use Node.js 26 or newer and pnpm 12. Node.js 26 no longer
 bundles Corepack, so install pnpm separately using the [pnpm installation
 instructions](https://pnpm.io/installation). Run `pnpm install` in both the
 `lib` and `sandbox` directories, then run `pnpm validate` in `lib` to check
-the library. Run `pnpm build` in `lib` to compile the package, validate it, and exercise both adapters over loopback HTTP. After compiling, use `pnpm integration` to rerun those tests.
+the library. Build the library before running checks that use its package exports.
+
+### Release checks
+
+Run `pnpm build` first in `lib`. It compiles the library, runs validation and type contracts, tests both adapters over HTTP, and checks package contents. The following commands rerun specific checks or extend the build. None publish a package.
+
+| Command            | What it checks                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm test:api`    | Type inference and rejected calls against the compiled declarations                                                                                                            |
+| `pnpm integration` | Vite production bundles and both adapters over loopback HTTP                                                                                                                   |
+| `pnpm browser`     | The same bundles in headless Chromium. Set `CHROME_PATH` to an existing Chrome or Chromium executable if it differs from `/usr/bin/chromium`.                                  |
+| `pnpm consumer`    | Packs a local tarball, installs it in a temporary project, compiles the type contracts, and imports every public entry point. Requires registry access or cached dependencies. |
+| `pnpm stress`      | Four rounds of 32 concurrent streams per adapter. Checks delivery, cancellation, overflow, and cleanup. Reports heap usage after garbage collection for comparison.            |
+| `pnpm size`        | Minified, gzip, and Brotli bytes for one browser stub, with and without SSE                                                                                                    |
+
+The size check uses Vite with Oxc and an ES2022 target. It fails above 950 gzip bytes for a single ordinary stub or 3,300 gzip bytes with SSE. To compare another revision using the same build settings, run `pnpm size /path/to/other/lib` after installing that revision's dependencies. These measurements exclude Vue, server adapters, and application code.
 
 ## 📄 License
 

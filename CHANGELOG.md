@@ -24,6 +24,11 @@
 - Add a procedure wrapper that validates arguments using one schema or an array of schemas before invoking the handler
 - Log discovered RPC procedures and their readable and hashed IDs at startup; disable with `logProcedures: false`
 
+### Fixes
+
+- Preserve headers, timeout settings, and abort signals when composing client options
+- Cancel pending Vue RPC subscriptions and handle asynchronous data callbacks in order
+
 ### 🏡 Chores
 
 - Update dependencies
