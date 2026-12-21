@@ -63,6 +63,20 @@ describe("rpc", () => {
 		fetch.mock.mockImplementationOnce(async () => Promise.resolve(response))
 	}
 
+	it("recognizes SSE with media type parameters", async () => {
+		globalThis.__SEAMLESSRPC_SSE = true
+		window.addEventListener = mock.fn()
+		window.removeEventListener = mock.fn()
+		mockResponse(
+			new Response("", {
+				headers: { "content-type": "Text/Event-Stream; charset=utf-8" },
+			}),
+		)
+		const stream = await rpc("events")()
+		assert(stream instanceof ReadableStream)
+		await stream.cancel()
+	})
+
 	it("sends a POST request", async () => {
 		globalThis.__SEAMLESSRPC_URL = "http://localhost:1234"
 		globalThis.__SEAMLESSRPC_CREDENTIALS = "same-origin"
@@ -183,6 +197,7 @@ describe("rpc", () => {
 			globalThis.__SEAMLESSRPC_SSE = false
 
 			await assert.rejects(execute(), new Error("SSE support is not enabled."))
+			assert.strictEqual(getSignal().aborted, true)
 		})
 
 		it("aborts the request on beforeunload", async () => {
@@ -253,6 +268,16 @@ describe("rpc", () => {
 				done: false,
 				value: "world",
 			})
+		})
+
+		it("aborts an overflowing SSE subscription", async () => {
+			const stream = await execute()
+			responseStreamController.enqueue(
+				encoder.encode("data:1\n\n".repeat(1025)),
+			)
+			await new Promise<void>((resolve) => setImmediate(resolve))
+			assert.strictEqual(getSignal().aborted, true)
+			await assert.rejects(stream.getReader().read(), /buffer limit/)
 		})
 
 		it("filters out the connected event", async () => {

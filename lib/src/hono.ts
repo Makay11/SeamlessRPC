@@ -38,6 +38,14 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 					await onRequest(ctx)
 				}
 
+				const mediaType = ctx.req
+					.header("content-type")
+					?.split(";", 1)[0]!
+					.trim()
+					.toLowerCase()
+				if (mediaType !== "application/json")
+					return ctx.json("Unsupported Media Type", 415)
+
 				let args
 
 				try {
@@ -58,38 +66,39 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 				}
 
 				if (result instanceof ReadableStream) {
-					return streamSSE(
-						ctx,
-						async (stream) => {
-							const reader: ReadableStreamDefaultReader<unknown> =
-								result.getReader()
+					return streamSSE(ctx, async (stream) => {
+						const reader: ReadableStreamDefaultReader<unknown> =
+							result.getReader()
 
-							stream.onAbort(async () => reader.cancel())
+						stream.onAbort(async () => reader.cancel())
 
-							await stream.writeSSE({
-								event: "connected",
-								data: "",
-							})
+						await stream.writeSSE({
+							event: "connected",
+							data: "",
+						})
 
-							try {
-								for (;;) {
-									const { done, value } = await reader.read()
+						try {
+							for (;;) {
+								const { done, value } = await reader.read()
 
-									if (done) break
+								if (done) break
 
-									await stream.writeSSE({
-										data: JSON.stringify(value),
-									})
-								}
-							} finally {
-								reader.releaseLock()
+								await stream.writeSSE({
+									data: JSON.stringify(value),
+								})
 							}
-						},
-						async () => {
-							// empty error handler to make Hono send the error to the client
-							// also suppresses the default logging of the error
-						},
-					)
+						} catch (error) {
+							await stream.writeSSE({
+								event: "error",
+								data:
+									error instanceof RpcError ?
+										error.message
+									:	"Internal Server Error",
+							})
+						} finally {
+							reader.releaseLock()
+						}
+					})
 				}
 
 				return ctx.json(result)

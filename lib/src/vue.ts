@@ -28,6 +28,7 @@ export function useSubscription<TArgs extends Args, TData extends Data>({
 	const isSubscribing = shallowRef(false)
 	const isSubscribed = shallowRef(false)
 
+	let generation = 0
 	let reader: ReadableStreamDefaultReader<TData> | undefined
 	let readPromise: Promise<void> | undefined
 
@@ -41,9 +42,15 @@ export function useSubscription<TArgs extends Args, TData extends Data>({
 		}
 
 		try {
+			const current = generation
 			isSubscribing.value = true
 
-			reader = (await source(...args)).getReader()
+			const stream = await source(...args)
+			if (current !== generation) {
+				await stream.cancel()
+				return
+			}
+			reader = stream.getReader()
 
 			isSubscribed.value = true
 
@@ -64,6 +71,7 @@ export function useSubscription<TArgs extends Args, TData extends Data>({
 	}
 
 	async function unsubscribe() {
+		generation++
 		await reader?.cancel()
 		await readPromise
 	}
@@ -90,6 +98,11 @@ async function read<TData extends Data>(
 
 		if (done) break
 
-		onData(value)
+		try {
+			onData(value)
+		} catch (error) {
+			await reader.cancel(error)
+			throw error
+		}
 	}
 }

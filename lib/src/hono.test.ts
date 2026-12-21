@@ -100,7 +100,7 @@ describe("createRpc", () => {
 
 		const response = await app.request("/rpc/path/to/file/someMethod", {
 			method: "POST",
-			headers: { "Content-Type": "application/json" },
+			headers: { "Content-Type": "Application/JSON; charset=utf-8" },
 			body: JSON.stringify(["hello", "world"]),
 		})
 
@@ -519,7 +519,7 @@ describe("createRpc", () => {
 				value: {
 					id: undefined,
 					event: "error",
-					data: "fake_error",
+					data: "Internal Server Error",
 				},
 			})
 		})
@@ -552,4 +552,39 @@ describe("createRpc", () => {
 			assert.strictEqual(canceled, true)
 		})
 	})
+})
+
+it("rejects plain text even when the body contains JSON", async () => {
+	const app = await getApp()
+	const response = await app.request("/rpc/test", {
+		method: "POST",
+		body: "[]",
+	})
+	assert.strictEqual(procedure.mock.callCount(), 0)
+	assert.strictEqual(response.status, 415)
+})
+
+it("preserves explicit public RPC errors in SSE", async () => {
+	procedure.mock.mockImplementationOnce(async () =>
+		Promise.resolve(
+			new ReadableStream({
+				start(controller) {
+					controller.error(new server.UnauthorizedError())
+				},
+			}),
+		),
+	)
+	const app = await getApp()
+	const response = await app.request("/rpc/test", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: "[]",
+	})
+	assert.match(await response.text(), /event: error\ndata: Unauthorized/)
+})
+
+it("rejects a missing media type", async () => {
+	const app = await getApp()
+	const response = await app.request("/rpc/test", { method: "POST" })
+	assert.strictEqual(response.status, 415)
 })

@@ -267,3 +267,40 @@ describe("useSubscription", () => {
 		])
 	})
 })
+
+it("cancels a source that resolves after unmount", async () => {
+	const cancel = mock.fn()
+	const sub = useSubscription({
+		source: async () => Promise.resolve(new ReadableStream<string>({ cancel })),
+		onData: noop,
+	})
+	const started = sub.subscribe()
+	onBeforeUnmount.mock.calls[0]!.arguments[0]()
+	await started
+	assert.strictEqual(sub.isSubscribed.value, false)
+	assert.strictEqual(cancel.mock.callCount(), 1)
+})
+
+it("cancels the source when onData throws", async () => {
+	const cancel = mock.fn()
+	const onError = mock.fn()
+	const sub = useSubscription({
+		source: async () =>
+			Promise.resolve(
+				new ReadableStream<string>({
+					start(c) {
+						c.enqueue("message")
+					},
+					cancel,
+				}),
+			),
+		onData() {
+			throw new Error("failed")
+		},
+		onError,
+	})
+	await sub.subscribe()
+	await scheduler.yield()
+	assert.strictEqual(onError.mock.callCount(), 1)
+	assert.strictEqual(cancel.mock.callCount(), 1)
+})

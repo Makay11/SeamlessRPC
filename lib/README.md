@@ -390,6 +390,8 @@ export default defineConfig({
 
 Then you can just return a [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream) from your exposed server functions. These functions can still receive inputs and throw errors as usual. For convenience, SeamlessRPC provides a helper function `eventStream` that makes it easier to set up and clean up an event stream.
 
+By default, `eventStream` and the browser client each buffer up to 1,024 unread events per subscription. Overflow errors the stream, discards pending events, and runs cleanup. Pass a positive integer as the second argument to `eventStream(setup, maxBufferedEvents)` to change the server limit. Limit individual message sizes separately.
+
 Procedures can also return an async iterable, such as an async generator. SeamlessRPC converts it to a `ReadableStream`; cancelling the stream calls the iterator's `return` method so generator cleanup runs. Clients receive a `ReadableStream` in both cases.
 
 ```ts
@@ -471,6 +473,10 @@ const app = new Elysia().post("/rpc/*", async (ctx) =>
 The adapter accepts `files`, `onRequest`, and `onError` options like the Hono adapter. `useContext()` from `seamlessrpc/elysia` accesses the current Elysia context within a procedure. It supports ordinary responses and SSE streams.
 
 ### <img src="icons/logos--hono.svg" alt="" height="18"> Hono
+
+Send POST requests with `Content-Type: application/json`. Parameters such as `charset=utf-8` are accepted. Missing or unsupported media types return HTTP 415. During streaming, Hono sends the message of an explicit `RpcError` to the client and replaces unexpected errors with a generic message.
+
+Authorize each procedure independently of its readable or hashed ID. For cookie-based authentication, enforce trusted origins and CSRF protection. Configure request size limits and rate limits in your application or proxy.
 
 The Hono adapter allows you to use SeamlessRPC with a [Hono](https://honojs.dev) back-end.
 

@@ -19,7 +19,7 @@ export type Options = {
 	hashPaths?: boolean | undefined
 }
 
-type CreateExport = (id: string, name: string) => string
+type CreateExport = (id: string, name: string, binding: string) => string
 
 export function rpc({
 	url = "/rpc",
@@ -31,8 +31,6 @@ export function rpc({
 	hashPaths,
 }: Options = {}) {
 	let filter: (id: string) => boolean
-
-	const _import = 'import { rpc } from "seamlessrpc/client"'
 
 	let createExport: CreateExport
 
@@ -99,10 +97,14 @@ export function rpc({
 				return "export {}"
 			}
 
+			let binding = "rpc"
+			while (procedures.has(binding)) binding = `_${binding}`
+			const specifier = binding === "rpc" ? "rpc" : `rpc as ${binding}`
+			const _import = `import { ${specifier} } from "seamlessrpc/client"`
 			const exports: Array<string> = []
 
 			for (const procedure of procedures) {
-				exports.push(createExport(id, procedure))
+				exports.push(createExport(id, procedure, binding))
 			}
 
 			return `${_import}\n${exports.join("\n")}\n`
@@ -116,9 +118,9 @@ function createExportFactory(
 ): CreateExport {
 	const transformer = hashPaths ? getHashedProcedureId : getProcedureId
 
-	return (id, name) => {
+	return (id, name, binding) => {
 		const path = relative(rootPath, id)
 
-		return `export const ${name} = rpc("${transformer(path, name)}")`
+		return `export const ${name} = ${binding}(${JSON.stringify(transformer(path, name))})`
 	}
 }

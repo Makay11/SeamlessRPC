@@ -435,3 +435,17 @@ export const hello = rpc("foo.server/hello")
 		assert.strictEqual(transformedCode, `export {}`)
 	})
 })
+
+it("avoids client import collisions and escapes paths", () => {
+	const plugin = rpc()
+	plugin.configResolved.call(configResolvedCtx, {
+		root: "/root",
+		mode: "development",
+	} as ResolvedConfig)
+	const code = plugin.transform(
+		"export const rpc = procedure(() => 1), _rpc = procedure(() => 2)",
+		'/root/src/a"b.server.ts',
+	)!
+	assert.match(code, /import \{ rpc as __rpc \}/)
+	assert(code.includes(JSON.stringify('a"b.server/rpc')))
+})

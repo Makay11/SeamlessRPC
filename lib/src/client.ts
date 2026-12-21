@@ -38,8 +38,15 @@ export function rpc(procedureId: string) {
 			return
 		}
 
-		if (response.headers.get("Content-Type") === "text/event-stream") {
+		if (
+			response.headers
+				.get("Content-Type")
+				?.split(";", 1)[0]!
+				.trim()
+				.toLowerCase() === "text/event-stream"
+		) {
 			if (!__SEAMLESSRPC_SSE) {
+				abortController.abort()
 				throw new Error("SSE support is not enabled.")
 			}
 

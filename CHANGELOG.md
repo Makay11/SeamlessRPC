@@ -4,6 +4,8 @@
 
 ### 💥 Breaking Changes
 
+- Require the application/json media type for Hono RPC requests
+- Limit eventStream and browser subscription queues to 1,024 unread events by default
 - Require Node.js 26 or newer
 - Require Vite 8 for the Vite plugin
 - Restrict result values and errors to JSON-compatible types to prevent serialization surprises
