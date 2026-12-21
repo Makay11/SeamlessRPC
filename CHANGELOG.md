@@ -24,6 +24,10 @@
 - Add a procedure wrapper that validates arguments using one schema or an array of schemas before invoking the handler
 - Log discovered RPC procedures and their readable and hashed IDs at startup; disable with `logProcedures: false`
 
+### Performance
+
+- Reduce the browser subscription bundle by decoding RPC event and data fields incrementally
+
 ### Fixes
 
 - Preserve headers, timeout settings, and abort signals when composing client options

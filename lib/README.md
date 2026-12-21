@@ -463,7 +463,7 @@ export default defineConfig({
 
 Then you can just return a [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream) from your exposed server functions. These functions can still receive inputs and throw errors as usual. For convenience, SeamlessRPC provides a helper function `eventStream` that makes it easier to set up and clean up an event stream.
 
-By default, `eventStream` and the browser client each buffer up to 1,024 unread events per subscription. Overflow errors the stream, discards pending events, and runs cleanup. Pass a positive integer as the second argument to `eventStream(setup, maxBufferedEvents)` to change the server limit. Limit individual message sizes separately.
+By default, `eventStream` and the browser client each buffer up to 1,024 unread events per subscription. Overflow errors the stream, discards pending events, and runs cleanup. Pass a positive integer as the second argument to `eventStream(setup, maxBufferedEvents)` to change the server limit. Limit individual message sizes separately. The browser decodes UTF-8 SSE streams incrementally and reads only the `event` and `data` fields. It ignores retry intervals and event IDs and does not reconnect automatically.
 
 Procedures can also return an async iterable, such as an async generator. SeamlessRPC converts it to a `ReadableStream`; cancelling the stream calls the iterator's `return` method so generator cleanup runs. Clients receive a `ReadableStream` in both cases.
 
@@ -710,7 +710,7 @@ Run `pnpm build` first in `lib`. It compiles the library, runs validation and ty
 | `pnpm stress`      | Four rounds of 32 concurrent streams per adapter. Checks delivery, cancellation, overflow, and cleanup. Reports heap usage after garbage collection for comparison.            |
 | `pnpm size`        | Minified, gzip, and Brotli bytes for one browser stub, with and without SSE                                                                                                    |
 
-The size check uses Vite with Oxc and an ES2022 target. It fails above 950 gzip bytes for a single ordinary stub or 3,300 gzip bytes with SSE. To compare another revision using the same build settings, run `pnpm size /path/to/other/lib` after installing that revision's dependencies. These measurements exclude Vue, server adapters, and application code.
+The size check uses Vite with Oxc and an ES2022 target. It also reports the cost of retaining both `configureClient` and `withOptions` in the current checkout. It fails above 950 gzip bytes for a single ordinary stub or 3,300 gzip bytes with SSE. To compare single stubs from another revision using the same build settings, run `pnpm size /path/to/other/lib` after installing that revision's dependencies. These measurements exclude Vue, server adapters, and application code.
 
 ## 📄 License
 
