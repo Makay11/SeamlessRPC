@@ -6,7 +6,13 @@ import { createRpc as createElysiaRpc } from "seamlessrpc/elysia"
 import { createRpc as createHonoRpc } from "seamlessrpc/hono"
 
 const app = new Hono()
-app.use(cors({ origin: "http://localhost:5173", credentials: true }))
+app.use(
+	cors({
+		origin: "http://localhost:5173",
+		credentials: true,
+		allowMethods: ["POST", "QUERY"],
+	}),
+)
 
 const honoRpc = await createHonoRpc({
 	files: { include: "hono/**/*.server.ts" },
@@ -14,14 +20,16 @@ const honoRpc = await createHonoRpc({
 const elysiaRpc = await createElysiaRpc({
 	files: { include: "elysia/**/*.server.ts" },
 })
-const elysia = new Elysia().post("/rpc/elysia/*", (ctx) =>
-	elysiaRpc(ctx, `elysia/${ctx.params["*"]}`),
-)
+const elysia = new Elysia()
+for (const method of ["POST", "QUERY"])
+	elysia.route(method, "/rpc/elysia/*", (ctx) =>
+		elysiaRpc(ctx, `elysia/${ctx.params["*"]}`),
+	)
 
-app.post("/rpc/hono/:id{.+}", (ctx) =>
+app.on(["POST", "QUERY"], "/rpc/hono/:id{.+}", (ctx) =>
 	honoRpc(ctx, `hono/${ctx.req.param("id")}`),
 )
-app.post("/rpc/elysia/*", (ctx) => elysia.fetch(ctx.req.raw))
+app.on(["POST", "QUERY"], "/rpc/elysia/*", (ctx) => elysia.fetch(ctx.req.raw))
 
 serve({ fetch: app.fetch, port: 3000 }, (info) => {
 	console.log(`Server is running on http://localhost:${info.port}`)

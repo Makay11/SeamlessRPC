@@ -138,16 +138,24 @@ Use Node.js 26 or newer and Vite 8. The Hono adapter requires Hono 5.
    The v2 equivalent validates the input before invoking the handler.
 
    ```ts
-   import { procedure } from "seamlessrpc/server"
+   import { query } from "seamlessrpc/server"
    import { z } from "zod"
 
-   export const greet = procedure(z.string().min(1), (name) => `Hello ${name}`)
+   export const greet = query(z.string().min(1), (name) => `Hello ${name}`)
    ```
 
-3. Use `procedure(() => ...)` for zero arguments. Extra or missing arguments now fail validation. For checks outside procedures use `await validate(value, schema)` and consume the parsed value. Convert dates and other rich values to JSON-compatible data before returning them, including in `Result` values and streams.
+3. Use `query(() => ...)` for zero arguments. Extra or missing arguments now fail validation. For checks outside procedures use `await validate(value, schema)` and consume the parsed value. Convert dates and other rich values to JSON-compatible data before returning them, including in `Result` values and streams.
 4. Update custom HTTP callers to POST a JSON array with `Content-Type: application/json`. Replace assumptions about string errors with checks on `RpcClientError.problem?.code`. Validation data moves to `problem.details`. Migrate logging-only error handlers to `onDiagnostic`.
 5. Check slow consumers against the new 1,024-event queue limit. Release subscriptions on cancellation. Review the procedure list at startup and configure `files.logProcedures` if needed.
 6. Rebuild and deploy client and server together. Smoke-test authentication, invalid arguments, and subscription cleanup before switching traffic.
+
+## Queries and mutations
+
+Use `query` for safe, idempotent reads and `mutation` for writes, login, logout, and any operation that cannot safely be repeated. Both support the same validation, guards, and streaming results. Replace existing `procedure` calls according to their behavior.
+
+Both use POST by default. To send reads using HTTP QUERY, enable `rpc({ useQueryMethod: true })` in Vite and mount the adapter on both methods. For Hono use `app.on(["POST", "QUERY"], path, handler)`. For Elysia register `app.post(path, handler)` and `app.route("QUERY", path, handler)`. Allow QUERY in cross-origin preflight responses and verify that proxies and your HTTP server support it. There is no automatic retry with POST.
+
+Vite recognizes the local names `query`, `mutation`, and builder names ending in `Query` or `Mutation`. Use the matching suffix for guarded builders. The server independently checks the registered kind before guards or handlers run. A QUERY targeting a mutation returns HTTP 405 with `Allow: POST`. Continue to authorize every call regardless of HTTP method.
 
 ## 🚀 Usage
 
@@ -174,7 +182,7 @@ main()
 
 ```ts
 // src/components/Todos.server.ts
-import { procedure } from "seamlessrpc/server"
+import { mutation, query } from "seamlessrpc/server"
 import { z } from "zod"
 
 export type Todo = {
@@ -184,11 +192,11 @@ export type Todo = {
 
 const todos: Todo[] = []
 
-export const getTodos = procedure(() => {
+export const getTodos = query(() => {
   return todos
 })
 
-export const createTodo = procedure(z.string(), (text) => {
+export const createTodo = mutation(z.string(), (text) => {
   const todo = {
     id: crypto.randomUUID(),
     text,
@@ -247,53 +255,53 @@ Set `timeoutMs` globally or per call. A timeout applies to the whole fetch, incl
 
 ## Procedure middleware
 
-Use `createProcedure` to run a sequence of synchronous or asynchronous checks before argument validation. Throw to stop execution. Use request-scoped state to share the authenticated user with the handler. Keep the builder in a separate module outside the procedure discovery patterns.
+Use `createQuery` or `createMutation` to run a sequence of synchronous or asynchronous checks before argument validation. Throw to stop execution. Use request-scoped state to share the authenticated user with the handler. Keep the builder in a separate module outside the procedure discovery patterns.
 
 ```ts
 // src/auth.ts
-import { createProcedure, UnauthorizedError } from "seamlessrpc/server"
+import { createQuery, UnauthorizedError } from "seamlessrpc/server"
 import { useUser } from "./session"
 
-export const protectedProcedure = createProcedure(async () => {
+export const protectedQuery = createQuery(async () => {
   if (!(await useUser())) throw new UnauthorizedError()
 })
 ```
 
 ```ts
 // src/account.server.ts
-import { protectedProcedure } from "./auth"
+import { protectedQuery } from "./auth"
 import { useUser } from "./session"
 
-export const profile = protectedProcedure(async () => {
+export const profile = protectedQuery(async () => {
   const user = await useUser()
   return { name: user!.name }
 })
 ```
 
-Use a local builder identifier ending in `Procedure`, such as `protectedProcedure`, so Vite recognizes the export. Discovery verifies the registered procedure at runtime. Check permissions that depend on the validated arguments inside the handler.
+Use a local builder identifier ending in `Query` or `Mutation`, such as `protectedQuery`, so Vite recognizes the export. Discovery verifies the registered procedure at runtime. Check permissions that depend on the validated arguments inside the handler.
 
 ## 📝 Input validation
 
-Declare each exported procedure with `procedure` or a builder returned by `createProcedure`. For a procedure with one argument, pass a [Standard Schema](https://standardschema.dev/) schema. For multiple arguments, pass an array of schemas in argument order. Validation runs before the handler, which receives the parsed output, including transformations and defaults. Client types use the schemas' input types.
+Declare each exported procedure with `query`, `mutation`, or a builder returned by `createQuery` or `createMutation`. For a procedure with one argument, pass a [Standard Schema](https://standardschema.dev/) schema. For multiple arguments, pass an array of schemas in argument order. Validation runs before the handler, which receives the parsed output, including transformations and defaults. Client types use the schemas' input types.
 
 Procedure arguments, return values, and stream elements must be JSON-compatible. For example, send dates as ISO strings and convert them back on the client. A schema may transform a JSON input into a richer value for the handler. Procedures can also return `void` for a response without a body.
 
 ```ts
-import { procedure } from "seamlessrpc/server"
+import { mutation, query } from "seamlessrpc/server"
 import { z } from "zod"
 
-export const createTodo = procedure(
+export const createTodo = mutation(
   z.string().trim().min(1).max(256),
   async (text) => {
     // text is the validated, transformed output.
   },
 )
 
-export const getTodos = procedure(async () => {
+export const getTodos = query(async () => {
   // Requests containing arguments are rejected.
 })
 
-export const updateTodo = procedure(
+export const updateTodo = mutation(
   [z.string(), z.string().min(1)],
   async (id, text) => {
     // Both arguments are validated.
@@ -309,7 +317,7 @@ The default Hono and Elysia adapters send JSON problems with a machine-readable 
 
 | Code                     | HTTP status | Meaning                                            |
 | ------------------------ | ----------- | -------------------------------------------------- |
-| `INVALID_REQUEST`        | 400         | Missing or invalid argument array                  |
+| `INVALID_REQUEST`        | 400 or 405  | Invalid argument array or disallowed HTTP method   |
 | `VALIDATION`             | 400         | Validation failure with optional details           |
 | `UNAUTHORIZED`           | 401         | Authentication required                            |
 | `FORBIDDEN`              | 403         | Access denied                                      |
@@ -344,7 +352,7 @@ The state can be accessed from any function in a way that resembles the [composa
 
 ```typescript
 // src/components/Example.server.ts
-import { defineState, procedure } from "seamlessrpc/server"
+import { defineState, query } from "seamlessrpc/server"
 
 export type User = {
   id: number
@@ -354,7 +362,7 @@ export type User = {
 const { createState, replaceState, clearState, useState, useStateOrThrow } =
   defineState<User>()
 
-export const example = procedure(() => {
+export const example = query(() => {
   // throws if state has already been created
   let user = createState({
     id: 1,
@@ -418,9 +426,9 @@ Here's a full example:
 
 ```typescript
 import { ok, errConst } from "seamlessrpc/result"
-import { procedure } from "seamlessrpc/server"
+import { query } from "seamlessrpc/server"
 
-export const example = procedure(() => {
+export const example = query(() => {
   if (someCondition) {
     return errConst("some_error")
   }
@@ -472,9 +480,9 @@ When migrating from SSE, replace `sse: true` with `streaming: true` and deploy c
 Procedures can also return an async iterable, such as an async generator. SeamlessRPC converts it to a `ReadableStream`; cancelling the stream calls the iterator's `return` method so generator cleanup runs. Clients receive a `ReadableStream` in both cases.
 
 ```ts
-import { procedure } from "seamlessrpc/server"
+import { query } from "seamlessrpc/server"
 
-export const numbers = procedure(async function* () {
+export const numbers = query(async function* () {
   yield 1
   yield 2
 })
@@ -484,7 +492,7 @@ export const numbers = procedure(async function* () {
 // src/components/OnlineChat.server.ts
 import { EventEmitter } from "node:events"
 
-import { eventStream, procedure } from "seamlessrpc/server"
+import { eventStream, query } from "seamlessrpc/server"
 import { z } from "zod"
 
 export type Message = {
@@ -505,7 +513,7 @@ setInterval(() => {
   })
 }, 1000)
 
-export const useMessageCreatedEvents = procedure(z.string(), async (topic) => {
+export const useMessageCreatedEvents = query(z.string(), async (topic) => {
   // TODO check user auth
 
   return eventStream<Message>(({ enqueue }) => {

@@ -5,7 +5,7 @@ import type { glob as _glob } from "tinyglobby"
 import { z } from "zod"
 
 import { loader } from "./server/importModule.ts"
-import { procedure } from "./server/procedure.ts"
+import { mutation } from "./server/procedure.ts"
 import {
 	DEFAULT_EXCLUDE,
 	DEFAULT_INCLUDE,
@@ -53,10 +53,10 @@ describe("createRpc", () => {
 		const mockImport = async (path: string) =>
 			Promise.resolve(
 				path.endsWith("z.js") ?
-					{ zed: procedure(async () => Promise.resolve()) }
+					{ zed: mutation(async () => Promise.resolve()) }
 				:	{
-						someMethod: procedure(async () => Promise.resolve()),
-						another: procedure(async () => Promise.resolve()),
+						someMethod: mutation(async () => Promise.resolve()),
+						another: mutation(async () => Promise.resolve()),
 					},
 			)
 		importModule.mock.mockImplementationOnce(mockImport, 0)
@@ -86,7 +86,7 @@ describe("createRpc", () => {
 		const log = t.mock.method(console, "log", () => undefined)
 		glob.mock.mockImplementationOnce(async () => Promise.resolve(["z.js"]))
 		importModule.mock.mockImplementationOnce(async () =>
-			Promise.resolve({ zed: procedure(async () => Promise.resolve()) }),
+			Promise.resolve({ zed: mutation(async () => Promise.resolve()) }),
 		)
 		await createRpc({ rootDir: "/fake" })
 		assert.strictEqual(
@@ -106,8 +106,8 @@ describe("createRpc", () => {
 		)
 		importModule.mock.mockImplementationOnce(async () =>
 			Promise.resolve({
-				someMethod: procedure(async () => Promise.resolve()),
-				another: procedure(async () => Promise.resolve()),
+				someMethod: mutation(async () => Promise.resolve()),
+				another: mutation(async () => Promise.resolve()),
 			}),
 		)
 		await createRpc()
@@ -136,7 +136,7 @@ describe("createRpc", () => {
 		const log = t.mock.method(console, "log", () => undefined)
 		glob.mock.mockImplementationOnce(async () => Promise.resolve(["z.js"]))
 		importModule.mock.mockImplementationOnce(async () =>
-			Promise.resolve({ zed: procedure(async () => Promise.resolve()) }),
+			Promise.resolve({ zed: mutation(async () => Promise.resolve()) }),
 		)
 		const rpc = await createRpc({ logProcedures: false })
 		assert.strictEqual(log.mock.callCount(), 0)
@@ -188,7 +188,7 @@ describe("createRpc", () => {
 
 		importModule.mock.mockImplementationOnce(async () =>
 			Promise.resolve({
-				someMethod: procedure([z.string(), z.string()], (arg0, arg1) => ({
+				someMethod: mutation([z.string(), z.string()], (arg0, arg1) => ({
 					arg0,
 					arg1,
 				})),
@@ -224,7 +224,7 @@ it("rejects duplicate IDs across extensions", async () => {
 	)
 	for (const i of [0, 1])
 		importModule.mock.mockImplementationOnce(
-			async () => Promise.resolve({ run: procedure(() => 1) }),
+			async () => Promise.resolve({ run: mutation(() => 1) }),
 			i,
 		)
 	await assert.rejects(createRpc(), /already defined/)
@@ -232,4 +232,26 @@ it("rejects duplicate IDs across extensions", async () => {
 it("reports unknown procedure IDs", async () => {
 	const rpc = await createRpc({ logProcedures: false })
 	await assert.rejects(rpc("missing", []), /Procedure not found/)
+})
+
+it("enforces the registered method before guards and handlers for both IDs", async () => {
+	const called = mock.fn()
+	const { query, createMutation } = await import("./server/procedure.ts")
+	const { getHashedProcedureId } = await import("./shared/procedureId.ts")
+	const change = createMutation(() => {
+		called()
+	})
+	glob.mock.mockImplementationOnce(async () => Promise.resolve(["items.js"]))
+	importModule.mock.mockImplementationOnce(async () =>
+		Promise.resolve({ list: query(() => 42), save: change(() => 1) }),
+	)
+	const run = await createRpc({ logProcedures: false })
+	for (const id of ["items/save", getHashedProcedureId("items.js", "save")]) {
+		await assert.rejects(run(id, [], "QUERY"), { code: "INVALID_REQUEST" })
+	}
+	assert.strictEqual(called.mock.callCount(), 0)
+	assert.strictEqual(await run("items/list", [], "QUERY"), 42)
+	assert.strictEqual(await run("items/list", [], "POST"), 42)
+	assert.strictEqual(await run("items/save", [], "POST"), 1)
+	assert.strictEqual(called.mock.callCount(), 1)
 })

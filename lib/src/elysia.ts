@@ -48,7 +48,11 @@ export async function createRpc({
 						await ctx.request.json().catch(() => null)
 					:	ctx.body
 				if (!Array.isArray(args)) throw new InvalidRequestBodyError()
-				const result = await rpc(procedureId, args as Array<JsonValue>)
+				const result = await rpc(
+					procedureId,
+					args as Array<JsonValue>,
+					ctx.request.method,
+				)
 				if (result === undefined) return new Response(null, { status: 204 })
 				if (result instanceof ReadableStream)
 					return eventResponse(result, onDiagnostic)

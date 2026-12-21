@@ -12,6 +12,7 @@ import { getHashedProcedureId, getProcedureId } from "./shared/procedureId.ts"
 export type Options = {
 	url?: string | undefined
 	credentials?: RequestCredentials | undefined
+	useQueryMethod?: boolean | undefined
 	streaming?: boolean | undefined
 	rootDir?: string | undefined
 	include?: string | Array<string> | undefined
@@ -19,11 +20,17 @@ export type Options = {
 	hashPaths?: boolean | undefined
 }
 
-type CreateExport = (id: string, name: string, binding: string) => string
+type CreateExport = (
+	id: string,
+	name: string,
+	binding: string,
+	query: boolean,
+) => string
 
 export function rpc({
 	url = "/rpc",
 	credentials = "same-origin",
+	useQueryMethod = false,
 	streaming = false,
 	rootDir = DEFAULT_ROOT_DIR,
 	include = DEFAULT_INCLUDE,
@@ -42,6 +49,7 @@ export function rpc({
 				...config.define,
 				__SEAMLESSRPC_URL: JSON.stringify(url),
 				__SEAMLESSRPC_CREDENTIALS: JSON.stringify(credentials),
+				__SEAMLESSRPC_QUERY: JSON.stringify(useQueryMethod),
 				__SEAMLESSRPC_STREAMING: JSON.stringify(streaming),
 			}
 		},
@@ -64,7 +72,7 @@ export function rpc({
 
 			const { program } = parseSync(id, code)
 
-			const procedures = new Set<string>()
+			const procedures = new Map<string, boolean>()
 
 			for (const node of program.body) {
 				if (node.type === "ExportDefaultDeclaration") {
@@ -82,11 +90,17 @@ export function rpc({
 								declaration.id.type !== "Identifier"
 								|| declaration.init?.type !== "CallExpression"
 								|| declaration.init.callee.type !== "Identifier"
-								|| (declaration.init.callee.name !== "procedure"
-									&& !declaration.init.callee.name.endsWith("Procedure"))
 							)
 								throw new Error("All exports must be procedure declarations.")
-							procedures.add(declaration.id.name)
+							const builder = declaration.init.callee.name
+							const query = builder === "query" || builder.endsWith("Query")
+							if (
+								!query
+								&& builder !== "mutation"
+								&& !builder.endsWith("Mutation")
+							)
+								throw new Error("All exports must be procedure declarations.")
+							procedures.set(declaration.id.name, useQueryMethod && query)
 						}
 						continue
 					}
@@ -104,8 +118,8 @@ export function rpc({
 			const _import = `import { ${specifier} } from "seamlessrpc/client"`
 			const exports: Array<string> = []
 
-			for (const procedure of procedures) {
-				exports.push(createExport(id, procedure, binding))
+			for (const [procedure, query] of procedures) {
+				exports.push(createExport(id, procedure, binding, query))
 			}
 
 			return `${_import}\n${exports.join("\n")}\n`
@@ -119,9 +133,9 @@ function createExportFactory(
 ): CreateExport {
 	const transformer = hashPaths ? getHashedProcedureId : getProcedureId
 
-	return (id, name, binding) => {
+	return (id, name, binding, query) => {
 		const path = relative(rootPath, id)
 
-		return `export const ${name} = ${binding}(${JSON.stringify(transformer(path, name))})`
+		return `export const ${name} = ${binding}(${JSON.stringify(transformer(path, name))}${query ? ",{query:true}" : ""})`
 	}
 }

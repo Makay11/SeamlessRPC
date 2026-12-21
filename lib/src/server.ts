@@ -3,9 +3,12 @@ import { resolve } from "node:path"
 import { glob } from "tinyglobby"
 import type { JsonValue } from "type-fest"
 
-import { ProcedureNotFoundError } from "./server/errors.ts"
+import {
+	MethodNotAllowedError,
+	ProcedureNotFoundError,
+} from "./server/errors.ts"
 import { loader } from "./server/importModule.ts"
-import { isProcedure } from "./server/procedure.ts"
+import { isProcedure, isQuery } from "./server/procedure.ts"
 import {
 	DEFAULT_EXCLUDE,
 	DEFAULT_INCLUDE,
@@ -106,13 +109,19 @@ export async function createRpc({
 		console.log(lines.join("\n")) // eslint-disable-line no-console -- intentional startup report
 	}
 
-	return async (procedureId: string, args: Array<JsonValue>) => {
+	return async (
+		procedureId: string,
+		args: Array<JsonValue>,
+		method = "POST",
+	) => {
 		const procedure = proceduresMap.get(procedureId)
 
 		if (procedure == null) {
 			throw new ProcedureNotFoundError()
 		}
 
+		if (method !== "POST" && !(method === "QUERY" && isQuery(procedure)))
+			throw new MethodNotAllowedError(isQuery(procedure))
 		return procedure(...args)
 	}
 }

@@ -1,6 +1,6 @@
 import { type RpcProblem, withOptions } from "seamlessrpc/client"
 import { ok, type Result } from "seamlessrpc/result"
-import { createProcedure, procedure } from "seamlessrpc/server"
+import { createQuery, mutation, query } from "seamlessrpc/server"
 import { useSubscription } from "seamlessrpc/vue"
 import { z } from "zod"
 
@@ -11,18 +11,18 @@ type Equal<A, B> =
 	: false
 type Check<T extends true> = T
 
-const guardedProcedure = createProcedure(() => undefined)
-const parse = guardedProcedure(
+const guardedQuery = createQuery(() => undefined)
+const parse = guardedQuery(
 	[z.string().transform(Number), z.boolean()],
 	(n, enabled) => (enabled ? n + 1 : 0),
 )
 const call = withOptions(withOptions(parse, { headers: { tenant: "one" } }), {
 	timeoutMs: 1000,
 })
-const watch = procedure(async function* () {
+const watch = query(async function* () {
 	yield await Promise.resolve("event" as string)
 })
-const save = procedure(z.string(), (text): Result<string, null> => ok(text))
+const save = mutation(z.string(), (text): Result<string, null> => ok(text))
 export type Contract = [
 	Check<Equal<Parameters<typeof call>, [string, boolean]>>,
 	Check<Equal<ReturnType<typeof call>, Promise<number>>>,
@@ -44,7 +44,7 @@ export function checkCalls() {
 	// @ts-expect-error The second argument is required.
 	void call("42")
 	// @ts-expect-error Non-JSON outputs are unsupported.
-	procedure(() => new Date())
+	query(() => new Date())
 	const messages: Array<string> = []
 	useSubscription({
 		source: watch,

@@ -175,7 +175,7 @@ it("propagates stream errors", async () => {
 
 it("streams async generator values and runs cleanup on cancellation", async () => {
 	let cleaned = false
-	const generate = server.procedure(async function* () {
+	const generate = server.query(async function* () {
 		try {
 			yield await Promise.resolve("first")
 			yield "second"

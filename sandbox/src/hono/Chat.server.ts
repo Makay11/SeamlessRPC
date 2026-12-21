@@ -1,6 +1,6 @@
 import EventEmitter from "node:events"
 
-import { eventStream, procedure } from "seamlessrpc/server"
+import { eventStream, query, mutation } from "seamlessrpc/server"
 import { z } from "zod"
 
 import {
@@ -11,15 +11,15 @@ import {
 	useUserOrThrow,
 } from "./auth"
 
-export const getUser = procedure(async () => {
+export const getUser = query(async () => {
 	return useUser()
 })
 
-export const login = procedure(UserSchema.shape.username, async (username) => {
+export const login = mutation(UserSchema.shape.username, async (username) => {
 	return _login(username)
 })
 
-export const logout = procedure(() => {
+export const logout = mutation(() => {
 	_logout()
 })
 
@@ -32,7 +32,7 @@ export type Message = {
 
 const messages: Message[] = []
 
-export const getMessages = procedure(async () => {
+export const getMessages = query(async () => {
 	await useUserOrThrow()
 
 	return messages
@@ -42,7 +42,7 @@ const events = new EventEmitter<{
 	MESSAGE_CREATED: [message: Message]
 }>()
 
-export const createMessage = procedure(
+export const createMessage = mutation(
 	z.string().min(1).max(256),
 	async (text) => {
 		const user = await useUserOrThrow()
@@ -62,7 +62,7 @@ export const createMessage = procedure(
 	},
 )
 
-export const useMessageCreatedEvents = procedure(async () => {
+export const useMessageCreatedEvents = query(async () => {
 	const user = await useUserOrThrow()
 
 	return eventStream<Message>(({ enqueue }) => {

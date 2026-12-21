@@ -57,7 +57,16 @@ export class UnsupportedMediaTypeError extends RpcError {
 		super("Unsupported Media Type")
 	}
 }
+export class MethodNotAllowedError extends RpcError {
+	override readonly code = "INVALID_REQUEST"
+	readonly allow
+	constructor(query: boolean) {
+		super("Method Not Allowed")
+		this.allow = query ? "POST, QUERY" : "POST"
+	}
+}
 export function getHttpStatusCode(error: RpcError) {
+	if (error instanceof MethodNotAllowedError) return 405
 	if (error instanceof UnsupportedMediaTypeError) return 415
 	if (
 		error instanceof InvalidRequestBodyError

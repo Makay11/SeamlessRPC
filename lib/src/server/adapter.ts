@@ -1,6 +1,7 @@
 import {
 	createRpc,
 	getHttpStatusCode,
+	MethodNotAllowedError,
 	RpcError,
 	UnsupportedMediaTypeError,
 	ValidationError,
@@ -33,6 +34,8 @@ function problem(
 }
 export function failure(error: unknown, report?: Diagnostic) {
 	return Response.json(problem(error, report), {
+		headers:
+			error instanceof MethodNotAllowedError ? { Allow: error.allow } : {},
 		status: error instanceof RpcError ? adapter.getHttpStatusCode(error) : 500,
 	})
 }

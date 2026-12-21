@@ -4,12 +4,12 @@ import { it } from "node:test"
 import { z } from "zod"
 
 import { ValidationError } from "./errors.ts"
-import { createProcedure, isProcedure, procedure } from "./procedure.ts"
+import { createMutation, isProcedure, mutation } from "./procedure.ts"
 import { defineState, runWithAsyncState } from "./state.ts"
 
 it("validates arguments before invoking the handler and uses transformed values", async () => {
 	let called = false
-	const run = procedure(z.string().transform(Number), (value) => {
+	const run = mutation(z.string().transform(Number), (value) => {
 		called = true
 		return value + 1
 	})
@@ -22,20 +22,20 @@ it("validates arguments before invoking the handler and uses transformed values"
 })
 
 it("infers the resolved return type of an async handler", async () => {
-	const run = procedure(async () => Promise.resolve(42))
+	const run = mutation(async () => Promise.resolve(42))
 	const result: Promise<number> = run()
 	assert.equal(await result, 42)
 })
 
 it("rejects arguments for a schema-free procedure", async () => {
-	const run = procedure(() => "ok")
+	const run = mutation(() => "ok")
 	assert.equal(await run(), "ok")
 	// @ts-expect-error No arguments are allowed.
 	await assert.rejects(run("unexpected"), ValidationError)
 })
 
 it("validates multiple arguments and preserves input and output types", async () => {
-	const run = procedure(
+	const run = mutation(
 		[z.string().transform(Number), z.boolean()],
 		(count, enabled) => (enabled ? count : 0),
 	)
@@ -49,13 +49,13 @@ it("validates multiple arguments and preserves input and output types", async ()
 })
 
 it("supports a single array-valued input schema", async () => {
-	const run = procedure(z.array(z.string()), (items) => items.join(","))
+	const run = mutation(z.array(z.string()), (items) => items.join(","))
 	assert.equal(await run(["a", "b"]), "a,b")
 })
 
 it("returns a readable stream for async iterables and cleans up on cancellation", async () => {
 	let cleaned = false
-	const run = procedure(async function* () {
+	const run = mutation(async function* () {
 		await Promise.resolve()
 		try {
 			yield "first"
@@ -72,14 +72,14 @@ it("returns a readable stream for async iterables and cleans up on cancellation"
 })
 
 it("closes streams when async iterables finish and propagates errors", async () => {
-	const run = procedure(async function* () {
+	const run = mutation(async function* () {
 		await Promise.resolve()
 		yield 1
 	})
 	const reader = (await run()).getReader()
 	assert.equal((await reader.read()).value, 1)
 	assert.equal((await reader.read()).done, true)
-	const fail = procedure(async function* () {
+	const fail = mutation(async function* () {
 		await Promise.resolve()
 		yield 1
 		throw new Error("failed")
@@ -91,12 +91,12 @@ it("closes streams when async iterables finish and propagates errors", async () 
 
 it("preserves existing readable streams", async () => {
 	const stream = new ReadableStream()
-	assert.equal(await procedure(() => stream)(), stream)
+	assert.equal(await mutation(() => stream)(), stream)
 })
 
 it("does not start a generator when arguments fail validation", async () => {
 	let started = false
-	const run = procedure(z.string(), async function* (value) {
+	const run = mutation(z.string(), async function* (value) {
 		started = true
 		yield await Promise.resolve(value)
 	})
@@ -114,23 +114,23 @@ it("propagates iterator cancellation failures", async () => {
 			}
 		},
 	}
-	const stream = await procedure(() => iterable)()
+	const stream = await mutation(() => iterable)()
 	await assert.rejects(stream.cancel(), /cleanup failed/)
 })
 
 it("handles an empty iterable and a non-iterable object", async () => {
-	const empty = procedure(async function* () {
+	const empty = mutation(async function* () {
 		await Promise.resolve()
 		yield* []
 	})
 	assert.equal((await (await empty()).getReader().read()).done, true)
 	const object = { [Symbol.asyncIterator]: "not a function" }
-	assert.equal(await procedure(() => object)(), object)
+	assert.equal(await mutation(() => object)(), object)
 })
 
 it("keeps values ordered across asynchronous yields and runs cleanup on completion", async () => {
 	let cleaned = false
-	const run = procedure(async function* () {
+	const run = mutation(async function* () {
 		try {
 			for (let index = 0; index < 25; index++)
 				yield await Promise.resolve(index)
@@ -154,13 +154,13 @@ it("handles an iterator without a return method", async () => {
 			return { next: async () => Promise.resolve({ value: 1, done: false }) }
 		},
 	}
-	const reader = (await procedure(() => iterable)()).getReader()
+	const reader = (await mutation(() => iterable)()).getReader()
 	assert.equal((await reader.read()).value, 1)
 	await reader.cancel()
 })
 
 it("propagates failure before the first yielded value", async () => {
-	const run = procedure(async function* () {
+	const run = mutation(async function* () {
 		await Promise.reject(new Error("early failure"))
 		yield 1
 	})
@@ -168,7 +168,7 @@ it("propagates failure before the first yielded value", async () => {
 })
 
 it("converts an iterable returned by an asynchronous handler", async () => {
-	const run = procedure(async () =>
+	const run = mutation(async () =>
 		Promise.resolve(
 			(async function* () {
 				yield await Promise.resolve("value")
@@ -180,18 +180,18 @@ it("converts an iterable returned by an asynchronous handler", async () => {
 })
 
 it("restricts transport values to JSON while allowing schema transforms", () => {
-	procedure(
+	mutation(
 		z.string().transform((value) => new Date(value)),
 		(date) => date.toISOString(),
 	)
 	// @ts-expect-error Dates cannot be sent as procedure arguments.
-	procedure(z.date(), () => null)
+	mutation(z.date(), () => null)
 	// @ts-expect-error Every schema input must be JSON-compatible.
-	procedure([z.string(), z.date()], () => null)
+	mutation([z.string(), z.date()], () => null)
 	// @ts-expect-error Dates cannot be returned over JSON.
-	procedure(() => new Date())
+	mutation(() => new Date())
 	// @ts-expect-error Stream values must be JSON-compatible.
-	procedure(async function* () {
+	mutation(async function* () {
 		yield await Promise.resolve(new Date())
 	})
 })
@@ -200,7 +200,7 @@ it("validates callable schemas before invoking the handler", async () => {
 	const schema = Object.assign(() => "unused", {
 		"~standard": z.string().transform(Number)["~standard"],
 	})
-	const run = procedure(schema, (value) => value + 1)
+	const run = mutation(schema, (value) => value + 1)
 	assert.equal(await run("41"), 42)
 	// @ts-expect-error Missing input must fail at runtime.
 	await assert.rejects(run(), ValidationError)
@@ -209,7 +209,7 @@ it("validates callable schemas before invoking the handler", async () => {
 it("preserves request state across delayed reads and cancellation", async () => {
 	const state = defineState<string>()
 	let cleanup: string | undefined
-	const run = procedure(async function* () {
+	const run = mutation(async function* () {
 		await Promise.resolve()
 		try {
 			for (;;) yield state.useStateOrThrow()
@@ -233,7 +233,7 @@ it("preserves request state across delayed reads and cancellation", async () => 
 it("runs guards in order before validation and stops on denial", async () => {
 	const calls: Array<string> = []
 	let allowed = false
-	const protectedProcedure = createProcedure(
+	const protectedMutation = createMutation(
 		async () => {
 			await Promise.resolve()
 			calls.push("first")
@@ -243,7 +243,7 @@ it("runs guards in order before validation and stops on denial", async () => {
 			if (!allowed) throw new Error("denied")
 		},
 	)
-	const run = protectedProcedure(z.string().transform(Number), (value) => {
+	const run = protectedMutation(z.string().transform(Number), (value) => {
 		calls.push("handler")
 		return value + 1
 	})

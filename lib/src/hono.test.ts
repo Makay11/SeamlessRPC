@@ -299,7 +299,7 @@ describe("createRpc", () => {
 	describe("JSONL", () => {
 		it("streams an async generator and cleans up on cancellation", async () => {
 			let cleaned = false
-			const generate = server.procedure(async function* () {
+			const generate = server.query(async function* () {
 				try {
 					yield await Promise.resolve("first")
 					yield "second"

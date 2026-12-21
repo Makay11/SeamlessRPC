@@ -119,3 +119,17 @@ describe("getHttpStatusCode", () => {
 		assert.strictEqual(getHttpStatusCode(new RpcError()), 500)
 	})
 })
+
+it("reports the allowed methods on a 405", async () => {
+	const { failure } = await import("./adapter.ts")
+	const { MethodNotAllowedError } = await import("./errors.ts")
+	for (const query of [true, false]) {
+		const response = failure(new MethodNotAllowedError(query))
+		assert.equal(response.status, 405)
+		assert.equal(response.headers.get("Allow"), query ? "POST, QUERY" : "POST")
+		assert.deepEqual(await response.json(), {
+			code: "INVALID_REQUEST",
+			message: "Method Not Allowed",
+		})
+	}
+})

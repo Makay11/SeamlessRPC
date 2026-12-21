@@ -6,7 +6,7 @@ import type { JsonValue, Promisable } from "type-fest"
 import { ValidationError } from "./errors.ts"
 import { validate } from "./validate.ts"
 
-const registeredProcedures = new WeakSet()
+const registeredProcedures = new WeakMap<object, "query" | "mutation">()
 
 type TransportResult =
 	// eslint-disable-next-line @typescript-eslint/no-invalid-void-type
@@ -49,7 +49,10 @@ export function isProcedure(
 
 export type Middleware = () => Promisable<void>
 
-export function createProcedure(...middleware: Array<Middleware>) {
+function createProcedure(
+	kind: "query" | "mutation",
+	middleware: Array<Middleware>,
+) {
 	/** Validate the argument list before calling a procedure handler. */
 	function procedure<Result extends TransportResult>(
 		handler: () => Result | PromiseLike<Result>,
@@ -108,10 +111,20 @@ export function createProcedure(...middleware: Array<Middleware>) {
 			)
 			return toProcedureResult(await handler(...(values as Array<never>)))
 		}
-		registeredProcedures.add(wrapped)
+		registeredProcedures.set(wrapped, kind)
 		return wrapped
 	}
 	return procedure
 }
 
-export const procedure = createProcedure()
+export function isQuery(value: object) {
+	return registeredProcedures.get(value) === "query"
+}
+export function createQuery(...middleware: Array<Middleware>) {
+	return createProcedure("query", middleware)
+}
+export function createMutation(...middleware: Array<Middleware>) {
+	return createProcedure("mutation", middleware)
+}
+export const query = createQuery()
+export const mutation = createMutation()

@@ -7,6 +7,7 @@ export type { RpcProblem } from "./shared/problem.ts"
 
 declare const __SEAMLESSRPC_URL: string
 declare const __SEAMLESSRPC_CREDENTIALS: RequestCredentials
+declare const __SEAMLESSRPC_QUERY: boolean
 declare const __SEAMLESSRPC_STREAMING: boolean
 
 export class RpcClientError extends Error {
@@ -65,7 +66,10 @@ export function withOptions<Args extends Array<JsonValue>, Result>(
 	) => Promise<Result>
 }
 
-export function rpc(procedureId: string, options: CallOptions = {}) {
+export function rpc(
+	procedureId: string,
+	options: CallOptions & { query?: true } = {},
+) {
 	const execute = async (...args: Array<JsonValue>) => {
 		const config = defaults
 		const abortController = new AbortController()
@@ -80,7 +84,7 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 			headers.set(key, value)
 		headers.set("Content-Type", "application/json")
 		const init: RequestInit = {
-			method: "POST",
+			method: __SEAMLESSRPC_QUERY && options.query === true ? "QUERY" : "POST",
 			credentials: __SEAMLESSRPC_CREDENTIALS,
 			headers,
 			body: JSON.stringify(args),

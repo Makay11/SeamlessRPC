@@ -12,6 +12,7 @@ import {
 declare global {
 	var __SEAMLESSRPC_URL: string
 	var __SEAMLESSRPC_CREDENTIALS: RequestCredentials
+	var __SEAMLESSRPC_QUERY: boolean
 	var __SEAMLESSRPC_STREAMING: boolean
 
 	var window: Window & typeof globalThis
@@ -49,6 +50,7 @@ describe("rpc", () => {
 	let fetch: Mock<typeof globalThis.fetch>
 
 	beforeEach(() => {
+		globalThis.__SEAMLESSRPC_QUERY = false
 		globalThis.__SEAMLESSRPC_URL = "http://localhost:3000"
 		globalThis.__SEAMLESSRPC_CREDENTIALS = "include"
 		globalThis.__SEAMLESSRPC_STREAMING = false
@@ -64,6 +66,20 @@ describe("rpc", () => {
 		fetch.mock.mockImplementationOnce(async () => Promise.resolve(response))
 	}
 
+	it("keeps the query method through composed options without affecting mutations", async () => {
+		globalThis.__SEAMLESSRPC_QUERY = true
+		mockResponse(Response.json(1))
+		await withOptions(
+			withOptions(rpc("list", { query: true }), { headers: { a: "1" } }),
+			{ timeoutMs: 1000 },
+		)()
+		mockResponse(Response.json(2))
+		await rpc("save")()
+		assert.deepStrictEqual(
+			fetch.mock.calls.map((call) => call.arguments[1]!.method),
+			["QUERY", "POST"],
+		)
+	})
 	it("requires an exact JSONL media type before parameters", async () => {
 		mockResponse(
 			new Response("42", {
@@ -90,6 +106,7 @@ describe("rpc", () => {
 	})
 
 	it("sends a POST request", async () => {
+		globalThis.__SEAMLESSRPC_QUERY = false
 		globalThis.__SEAMLESSRPC_URL = "http://localhost:1234"
 		globalThis.__SEAMLESSRPC_CREDENTIALS = "same-origin"
 

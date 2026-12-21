@@ -49,6 +49,7 @@ describe("rpc", () => {
 		assert.deepStrictEqual(config.define, {
 			__SEAMLESSRPC_URL: '"/rpc"',
 			__SEAMLESSRPC_CREDENTIALS: '"same-origin"',
+			__SEAMLESSRPC_QUERY: "false",
 			__SEAMLESSRPC_STREAMING: "false",
 		})
 	})
@@ -67,6 +68,7 @@ describe("rpc", () => {
 		assert.deepStrictEqual(config.define, {
 			__SEAMLESSRPC_URL: '"/rpc/v1"',
 			__SEAMLESSRPC_CREDENTIALS: '"include"',
+			__SEAMLESSRPC_QUERY: "false",
 			__SEAMLESSRPC_STREAMING: "true",
 		})
 	})
@@ -90,6 +92,7 @@ describe("rpc", () => {
 			foo: '"bar"',
 			__SEAMLESSRPC_URL: '"/rpc/v1"',
 			__SEAMLESSRPC_CREDENTIALS: '"include"',
+			__SEAMLESSRPC_QUERY: "false",
 			__SEAMLESSRPC_STREAMING: "true",
 		})
 	})
@@ -165,9 +168,9 @@ describe("rpc", () => {
 		} as ResolvedConfig)
 
 		const code = `
-			export const bar = procedure(async () => "baz")
+			export const bar = mutation(async () => "baz")
 
-			export const hello = procedure(async () => "world")
+			export const hello = mutation(async () => "world")
 		`
 
 		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
@@ -189,22 +192,22 @@ export const hello = rpc("foo.server/hello")
 		} as ResolvedConfig)
 		assert.match(
 			plugin.transform(
-				"export const foo = procedure(schema, handler)",
+				"export const foo = mutation(schema, handler)",
 				`${root}/src/foo.server.ts`,
 			)!,
 			/export const foo = rpc/,
 		)
 		assert.match(
 			plugin.transform(
-				"export const foo = protectedProcedure(handler)",
+				"export const foo = protectedMutation(handler)",
 				`${root}/src/foo.server.ts`,
 			)!,
 			/export const foo = rpc/,
 		)
 		for (const code of [
-			"export const { foo } = procedure(schema, handler)",
+			"export const { foo } = mutation(schema, handler)",
 			"export let foo",
-			"export const foo = object.procedure(schema, handler)",
+			"export const foo = object.mutation(schema, handler)",
 			"export const foo = other(schema, handler)",
 		]) {
 			assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`))
@@ -223,7 +226,7 @@ export const hello = rpc("foo.server/hello")
 		} as ResolvedConfig)
 
 		const code = `
-			export const bar = procedure(async () => "baz")
+			export const bar = mutation(async () => "baz")
 		`
 
 		const transformedCode = plugin.transform(
@@ -246,9 +249,9 @@ export const hello = rpc("foo.server/hello")
 		} as ResolvedConfig)
 
 		const code = `
-			export const bar = procedure(async () => "baz")
+			export const bar = mutation(async () => "baz")
 
-			export const hello = procedure(async () => "world")
+			export const hello = mutation(async () => "world")
 		`
 
 		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
@@ -273,9 +276,9 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 		} as ResolvedConfig)
 
 		const code = `
-			export const bar = procedure(async () => "baz")
+			export const bar = mutation(async () => "baz")
 
-			export const hello = procedure(async () => "world")
+			export const hello = mutation(async () => "world")
 		`
 
 		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
@@ -301,9 +304,9 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 		} as ResolvedConfig)
 
 		const code = `
-			export const bar = procedure(async () => "baz")
+			export const bar = mutation(async () => "baz")
 
-			export const hello = procedure(async () => "world")
+			export const hello = mutation(async () => "world")
 		`
 
 		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
@@ -455,9 +458,38 @@ it("avoids client import collisions and escapes paths", () => {
 		mode: "development",
 	} as ResolvedConfig)
 	const code = plugin.transform(
-		"export const rpc = procedure(() => 1), _rpc = procedure(() => 2)",
+		"export const rpc = mutation(() => 1), _rpc = mutation(() => 2)",
 		`${root}/src/a"b.server.ts`,
 	)!
 	assert.match(code, /import \{ rpc as __rpc \}/)
 	assert(code.includes(JSON.stringify('a"b.server/rpc')))
+})
+
+it("selects QUERY only for opted-in reads and recognizes guarded builders", () => {
+	for (const useQueryMethod of [true, false]) {
+		const plugin = rpc({ useQueryMethod })
+		plugin.configResolved.call(configResolvedCtx, {
+			root,
+			mode: "development",
+		} as ResolvedConfig)
+		const id = `${root}/src/file.server.ts`
+		for (const builder of [
+			"query",
+			"protectedQuery",
+			"mutation",
+			"protectedMutation",
+		]) {
+			const code = plugin.transform(
+				`export const call=${builder}(handler)`,
+				id,
+			)!
+			assert.strictEqual(
+				code.includes("query:true"),
+				useQueryMethod && builder.toLowerCase().endsWith("query"),
+			)
+		}
+		assert.throws(() =>
+			plugin.transform("export const old = procedure(handler)", id),
+		)
+	}
 })

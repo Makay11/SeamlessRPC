@@ -340,6 +340,7 @@ it("waits for async data handlers and cancels on rejection", async () => {
 })
 
 it("aborts pending RPC connections on unmount", async (t) => {
+	globalThis.__SEAMLESSRPC_QUERY = false
 	globalThis.__SEAMLESSRPC_CREDENTIALS = "same-origin"
 	globalThis.__SEAMLESSRPC_URL = "/rpc"
 	t.after(() => {

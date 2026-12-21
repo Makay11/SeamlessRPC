@@ -12,12 +12,13 @@
 - Require Vite 8 for the Vite plugin
 - Restrict result values and errors to JSON-compatible types to prevent serialization surprises
 - Remove the Zod adapter in favor of Standard Schema validation
-- Require RPC exports to use `procedure`, ensuring arguments are validated
+- Declare RPC exports with `query` or `mutation` and use `createQuery` or `createMutation` for guarded builders
 
 ### 🚀 Features
 
 - Add runtime client configuration, per-call timeouts and cancellation, and request signals
-- Compose procedure guards with createProcedure and report private failures with onDiagnostic
+- Optionally send reads with HTTP QUERY using the Vite option `useQueryMethod`
+- Compose procedure guards with guarded builders and report private failures with onDiagnostic
 - Add an Elysia adapter with request context and JSONL support
 - Accept async iterables from procedures as JSONL streams
 - Allow `ok()` as shorthand for `ok(null)`

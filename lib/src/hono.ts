@@ -62,7 +62,7 @@ export async function createRpc({
 					throw new InvalidRequestBodyError()
 				}
 
-				const result = await rpc(procedureId, args)
+				const result = await rpc(procedureId, args, ctx.req.raw.method)
 
 				if (result === undefined) {
 					ctx.status(204)
