@@ -69,6 +69,7 @@
 		"browser": "node integration/run.mjs --browser",
 		"size": "node integration/size.mjs",
 		"test:api": "tsc -p integration/tsconfig.json",
+		"consumer": "node integration/consumer.mjs",
 		"prepublish": "pnpm build"
 	},
 	"dependencies": {

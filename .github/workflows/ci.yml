@@ -28,6 +28,9 @@ jobs:
       - name: Build and validate library
         run: pnpm build
         working-directory: lib
+      - name: Install and type-check the packed library in a clean project
+        working-directory: lib
+        run: pnpm consumer
       - name: Check client bundle budgets
         working-directory: lib
         run: pnpm size
