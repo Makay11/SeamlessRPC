@@ -80,10 +80,12 @@ it("handles void results, request hooks and custom errors", async () => {
 	run.mock.mockImplementationOnce(async () => Promise.resolve(undefined))
 	assert.equal((await (await createRpc())(ctx, "x")).status, 204)
 })
-it("keeps unexpected errors private in Elysia responses", async () => {
+it("keeps unexpected errors private in Elysia responses", async (t) => {
+	const failure = new Error("failed")
+	const report = t.mock.method(console, "error", () => undefined)
 	const fail = await createRpc({
 		onRequest: () => {
-			throw new Error("failed")
+			throw failure
 		},
 	})
 	const app = new Elysia().post("/rpc/x", async (ctx) => fail(ctx, "x"))
@@ -91,6 +93,10 @@ it("keeps unexpected errors private in Elysia responses", async () => {
 		new Request("http://localhost/rpc/x", { method: "POST" }),
 	)
 	assert.equal(response.status, 500)
+	assert.deepEqual(
+		report.mock.calls.map((call) => call.arguments),
+		[[failure]],
+	)
 	assert.deepEqual(await response.json(), {
 		code: "INTERNAL",
 		message: "Internal Server Error",
@@ -150,17 +156,23 @@ it("cancels the source when the response is cancelled", async () => {
 })
 
 it("propagates stream errors", async () => {
+	const failure = new Error("stream failed")
+	const diagnostics: Array<unknown> = []
 	run.mock.mockImplementationOnce(async () =>
 		Promise.resolve(
 			new ReadableStream({
 				start(c) {
-					c.error(new Error("stream failed"))
+					c.error(failure)
 				},
 			}),
 		),
 	)
 	const response = await (
-		await createRpc()
+		await createRpc({
+			onDiagnostic(error) {
+				diagnostics.push(error)
+			},
+		})
 	)(
 		fromPartial<Context>({
 			request: new Request("http://localhost", {
@@ -171,6 +183,7 @@ it("propagates stream errors", async () => {
 		"x",
 	)
 	assert.match(await response.text(), /\[1,.*INTERNAL/)
+	assert.deepEqual(diagnostics, [failure])
 })
 
 it("streams async generator values and runs cleanup on cancellation", async () => {

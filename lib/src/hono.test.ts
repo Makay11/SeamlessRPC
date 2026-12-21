@@ -448,9 +448,11 @@ describe("createRpc", () => {
 		})
 
 		it("sends an error event when the procedure stream errors", async () => {
+			const failure = new Error("fake_error")
+			const diagnostics: Array<unknown> = []
 			const stream = new ReadableStream<string>({
 				start(controller) {
-					controller.error(new Error("fake_error"))
+					controller.error(failure)
 				},
 			})
 
@@ -458,7 +460,11 @@ describe("createRpc", () => {
 				return Promise.resolve(stream)
 			})
 
-			const app = await getApp()
+			const app = await getApp({
+				onDiagnostic(error) {
+					diagnostics.push(error)
+				},
+			})
 
 			const response = await app.request("/rpc/path/to/file/someMethod", {
 				method: "POST",
@@ -481,6 +487,7 @@ describe("createRpc", () => {
 				done: false,
 				value: '[1,{"code":"INTERNAL","message":"Internal Server Error"}]\n',
 			})
+			assert.deepEqual(diagnostics, [failure])
 		})
 
 		it("cancels the procedure stream when the event stream is cancelled", async () => {
