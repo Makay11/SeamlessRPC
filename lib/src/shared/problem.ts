@@ -16,15 +16,20 @@ export type RpcProblem<Details extends JsonValue = JsonValue> = {
 	details?: Details
 }
 
+export function asProblem(input: unknown): RpcProblem | undefined {
+	const value = input as RpcProblem | null
+	if (
+		value != null
+		&& codes.includes(value.code)
+		&& typeof value.message === "string"
+	)
+		return value
+	return undefined
+}
+
 export function parseProblem(text: string): RpcProblem | undefined {
 	try {
-		const value = JSON.parse(text) as RpcProblem | null
-		if (
-			value != null
-			&& codes.includes(value.code)
-			&& typeof value.message === "string"
-		)
-			return value
+		return asProblem(JSON.parse(text))
 	} catch {
 		// Custom error responses can be plain text.
 	}

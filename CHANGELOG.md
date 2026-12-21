@@ -4,8 +4,9 @@
 
 ### 💥 Breaking Changes
 
+- Replace SSE with JSON Lines for subscriptions and rename the Vite option from `sse` to `streaming`. Upgrade the client and server together.
 - Require Hono 5 for the Hono adapter
-- Require application/json on both adapters and return structured HTTP and SSE errors
+- Require application/json on both adapters and return structured HTTP and JSONL errors
 - Limit eventStream and browser subscription queues to 1,024 unread events by default
 - Require Node.js 26 or newer
 - Require Vite 8 for the Vite plugin
@@ -17,8 +18,8 @@
 
 - Add runtime client configuration, per-call timeouts and cancellation, and request signals
 - Compose procedure guards with createProcedure and report private failures with onDiagnostic
-- Add an Elysia adapter with request context and SSE support
-- Accept async iterables from procedures as SSE streams
+- Add an Elysia adapter with request context and JSONL support
+- Accept async iterables from procedures as JSONL streams
 - Allow `ok()` as shorthand for `ok(null)`
 - Add Standard Schema validation with support for parsed output and asynchronous schemas
 - Add a procedure wrapper that validates arguments using one schema or an array of schemas before invoking the handler
@@ -26,7 +27,7 @@
 
 ### Performance
 
-- Reduce the browser subscription bundle by decoding RPC event and data fields incrementally
+- Reduce the browser subscription bundle by decoding JSON Lines incrementally
 
 ### Fixes
 

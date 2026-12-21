@@ -10,8 +10,8 @@ import {
 import {
 	adapter,
 	type Diagnostic,
+	eventResponse,
 	failure,
-	problem,
 	requireJson,
 } from "./server/adapter.ts"
 import { setRequestSignal } from "./server/signal.ts"
@@ -58,49 +58,4 @@ export async function createRpc({
 				return failure(error, onDiagnostic)
 			}
 		})
-}
-
-function eventResponse(
-	source: ReadableStream<unknown>,
-	report?: Diagnostic,
-): Response {
-	const reader = source.getReader()
-	const encoder = new TextEncoder()
-	const body = new ReadableStream<Uint8Array>({
-		start(controller) {
-			controller.enqueue(encoder.encode("event: connected\ndata: \n\n"))
-		},
-		async pull(controller) {
-			try {
-				const { value, done } = await reader.read()
-				if (done) {
-					reader.releaseLock()
-					controller.close()
-					return
-				}
-				controller.enqueue(encoder.encode(`data: ${JSON.stringify(value)}\n\n`))
-			} catch (error) {
-				reader.releaseLock()
-				controller.enqueue(
-					encoder.encode(
-						`event: error\ndata: ${JSON.stringify(problem(error, report))}\n\n`,
-					),
-				)
-				controller.close()
-			}
-		},
-		async cancel(reason: unknown) {
-			try {
-				await reader.cancel(reason)
-			} finally {
-				reader.releaseLock()
-			}
-		},
-	})
-	return new Response(body, {
-		headers: {
-			"Content-Type": "text/event-stream",
-			"Cache-Control": "no-cache",
-		},
-	})
 }

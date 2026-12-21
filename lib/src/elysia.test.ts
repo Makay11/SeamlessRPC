@@ -97,7 +97,7 @@ it("keeps unexpected errors private in Elysia responses", async () => {
 	})
 })
 
-it("streams SSE values and closes", async () => {
+it("streams JSONL values and closes", async () => {
 	run.mock.mockImplementationOnce(async () =>
 		Promise.resolve(
 			new ReadableStream({
@@ -119,11 +119,8 @@ it("streams SSE values and closes", async () => {
 		}),
 		"x",
 	)
-	assert.equal(response.headers.get("content-type"), "text/event-stream")
-	assert.equal(
-		await response.text(),
-		'event: connected\ndata: \n\ndata: {"value":1}\n\n',
-	)
+	assert.equal(response.headers.get("content-type"), "application/x-ndjson")
+	assert.equal(await response.text(), '[2]\n[0,{"value":1}]\n')
 })
 
 it("cancels the source when the response is cancelled", async () => {
@@ -173,7 +170,7 @@ it("propagates stream errors", async () => {
 		}),
 		"x",
 	)
-	assert.match(await response.text(), /event: error\ndata: .*INTERNAL/)
+	assert.match(await response.text(), /\[1,.*INTERNAL/)
 })
 
 it("streams async generator values and runs cleanup on cancellation", async () => {
@@ -200,7 +197,7 @@ it("streams async generator values and runs cleanup on cancellation", async () =
 	)
 	const reader = response.body!.getReader()
 	const decoder = new TextDecoder()
-	assert.match(decoder.decode((await reader.read()).value), /connected/)
+	assert.match(decoder.decode((await reader.read()).value), /\[2\]/)
 	assert.match(decoder.decode((await reader.read()).value), /first/)
 	await reader.cancel()
 	assert.equal(cleaned, true)
@@ -250,4 +247,36 @@ it("reads unparsed JSON when Elysia skips body parsing", async () => {
 	run.mock.mockImplementationOnce(async (_, args) => Promise.resolve(args))
 	assert.deepEqual(await (await invoke("[1]")).json(), [1])
 	assert.equal((await invoke("{")).status, 400)
+})
+
+it("cancels the source if a value cannot be serialized", async () => {
+	let cancelled = false
+	const source = new ReadableStream({
+		start(controller) {
+			controller.enqueue(1n)
+		},
+		cancel() {
+			cancelled = true
+		},
+	})
+	run.mock.mockImplementationOnce(async () => Promise.resolve(source))
+	const errors: Array<unknown> = []
+	const rpc = await createRpc({
+		onDiagnostic(error) {
+			errors.push(error)
+		},
+	})
+	const response = await rpc(
+		fromPartial<Context>({
+			request: new Request("http://localhost", {
+				headers: { "Content-Type": "application/json" },
+			}),
+			body: [],
+		}),
+		"x",
+	)
+	assert.match(await response.text(), /\[1,.*INTERNAL/)
+	assert.equal(cancelled, true)
+	assert.equal(source.locked, false)
+	assert(errors[0] instanceof TypeError)
 })

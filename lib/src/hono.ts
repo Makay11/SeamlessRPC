@@ -1,5 +1,4 @@
 import type { Context } from "hono"
-import { streamSSE } from "hono/streaming"
 import type { JsonValue, Promisable } from "type-fest"
 
 import {
@@ -11,8 +10,8 @@ import {
 import {
 	adapter,
 	type Diagnostic,
+	eventResponse,
 	failure,
-	problem,
 	requireJson,
 } from "./server/adapter.ts"
 import { setRequestSignal } from "./server/signal.ts"
@@ -71,36 +70,7 @@ export async function createRpc({
 				}
 
 				if (result instanceof ReadableStream) {
-					return streamSSE(ctx, async (stream) => {
-						const reader: ReadableStreamDefaultReader<unknown> =
-							result.getReader()
-
-						stream.onAbort(async () => reader.cancel())
-
-						await stream.writeSSE({
-							event: "connected",
-							data: "",
-						})
-
-						try {
-							for (;;) {
-								const { done, value } = await reader.read()
-
-								if (done) break
-
-								await stream.writeSSE({
-									data: JSON.stringify(value),
-								})
-							}
-						} catch (error) {
-							await stream.writeSSE({
-								event: "error",
-								data: JSON.stringify(problem(error, onDiagnostic)),
-							})
-						} finally {
-							reader.releaseLock()
-						}
-					})
+					return eventResponse(result, onDiagnostic)
 				}
 
 				return ctx.json(result)

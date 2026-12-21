@@ -1,7 +1,6 @@
 import assert from "node:assert"
 import { beforeEach, describe, it, mock } from "node:test"
 
-import { EventSourceParserStream } from "eventsource-parser/stream"
 import { Hono } from "hono"
 import type { JsonValue } from "type-fest"
 
@@ -297,7 +296,7 @@ describe("createRpc", () => {
 		assert.strictEqual(await response.json(), "/rpc/path/to/file/someMethod")
 	})
 
-	describe("SSE", () => {
+	describe("JSONL", () => {
 		it("streams an async generator and cleans up on cancellation", async () => {
 			let cleaned = false
 			const generate = server.procedure(async function* () {
@@ -317,10 +316,10 @@ describe("createRpc", () => {
 			})
 			const reader = response
 				.body!.pipeThrough(new TextDecoderStream())
-				.pipeThrough(new EventSourceParserStream())
+
 				.getReader()
-			assert.equal((await reader.read()).value?.event, "connected")
-			assert.equal((await reader.read()).value?.data, '"first"')
+			assert.equal((await reader.read()).value, "[2]\n")
+			assert.equal((await reader.read()).value, '[0,"first"]\n')
 			await reader.cancel()
 			assert.equal(cleaned, true)
 		})
@@ -341,7 +340,7 @@ describe("createRpc", () => {
 
 			assert.strictEqual(
 				response.headers.get("Content-Type"),
-				"text/event-stream",
+				"application/x-ndjson",
 			)
 		})
 
@@ -360,19 +359,13 @@ describe("createRpc", () => {
 
 			assert.strictEqual(response.status, 200)
 
-			const eventStream = response
-				.body!.pipeThrough(new TextDecoderStream())
-				.pipeThrough(new EventSourceParserStream())
+			const eventStream = response.body!.pipeThrough(new TextDecoderStream())
 
 			const reader = eventStream.getReader()
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "connected",
-					data: "",
-				},
+				value: "[2]\n",
 			})
 		})
 
@@ -398,37 +391,23 @@ describe("createRpc", () => {
 
 			assert.strictEqual(response.status, 200)
 
-			const eventStream = response
-				.body!.pipeThrough(new TextDecoderStream())
-				.pipeThrough(new EventSourceParserStream())
+			const eventStream = response.body!.pipeThrough(new TextDecoderStream())
 
 			const reader = eventStream.getReader()
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "connected",
-					data: "",
-				},
+				value: "[2]\n",
 			})
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: undefined,
-					data: '"hello"',
-				},
+				value: '[0,"hello"]\n',
 			})
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: undefined,
-					data: '"world"',
-				},
+				value: '[0,"world"]\n',
 			})
 		})
 
@@ -453,19 +432,13 @@ describe("createRpc", () => {
 
 			assert.strictEqual(response.status, 200)
 
-			const eventStream = response
-				.body!.pipeThrough(new TextDecoderStream())
-				.pipeThrough(new EventSourceParserStream())
+			const eventStream = response.body!.pipeThrough(new TextDecoderStream())
 
 			const reader = eventStream.getReader()
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "connected",
-					data: "",
-				},
+				value: "[2]\n",
 			})
 
 			assert.deepStrictEqual(await reader.read(), {
@@ -495,31 +468,18 @@ describe("createRpc", () => {
 
 			assert.strictEqual(response.status, 200)
 
-			const eventStream = response
-				.body!.pipeThrough(new TextDecoderStream())
-				.pipeThrough(new EventSourceParserStream())
+			const eventStream = response.body!.pipeThrough(new TextDecoderStream())
 
 			const reader = eventStream.getReader()
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "connected",
-					data: "",
-				},
+				value: "[2]\n",
 			})
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "error",
-					data: JSON.stringify({
-						code: "INTERNAL",
-						message: "Internal Server Error",
-					}),
-				},
+				value: '[1,{"code":"INTERNAL","message":"Internal Server Error"}]\n',
 			})
 		})
 
@@ -563,7 +523,7 @@ it("rejects plain text even when the body contains JSON", async () => {
 	assert.strictEqual(response.status, 415)
 })
 
-it("preserves explicit public RPC errors in SSE", async () => {
+it("preserves explicit public RPC errors in JSONL", async () => {
 	procedure.mock.mockImplementationOnce(async () =>
 		Promise.resolve(
 			new ReadableStream({
@@ -579,7 +539,7 @@ it("preserves explicit public RPC errors in SSE", async () => {
 		headers: { "Content-Type": "application/json" },
 		body: "[]",
 	})
-	assert.match(await response.text(), /event: error\ndata: .*UNAUTHORIZED/)
+	assert.match(await response.text(), /\[1,.*UNAUTHORIZED/)
 })
 
 it("rejects a missing media type", async () => {

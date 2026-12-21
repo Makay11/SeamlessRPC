@@ -1,8 +1,6 @@
 import assert from "node:assert"
 import { beforeEach, describe, it, type Mock, mock } from "node:test"
 
-import type { EventSourceMessage } from "eventsource-parser/stream"
-
 import {
 	configureClient,
 	isRpcClient,
@@ -14,7 +12,7 @@ import {
 declare global {
 	var __SEAMLESSRPC_URL: string
 	var __SEAMLESSRPC_CREDENTIALS: RequestCredentials
-	var __SEAMLESSRPC_SSE: boolean
+	var __SEAMLESSRPC_STREAMING: boolean
 
 	var window: Window & typeof globalThis
 }
@@ -53,7 +51,7 @@ describe("rpc", () => {
 	beforeEach(() => {
 		globalThis.__SEAMLESSRPC_URL = "http://localhost:3000"
 		globalThis.__SEAMLESSRPC_CREDENTIALS = "include"
-		globalThis.__SEAMLESSRPC_SSE = false
+		globalThis.__SEAMLESSRPC_STREAMING = false
 
 		window = globalThis.window = {} as typeof globalThis.window
 
@@ -66,22 +64,24 @@ describe("rpc", () => {
 		fetch.mock.mockImplementationOnce(async () => Promise.resolve(response))
 	}
 
-	it("requires an exact SSE media type before parameters", async () => {
+	it("requires an exact JSONL media type before parameters", async () => {
 		mockResponse(
 			new Response("42", {
-				headers: { "Content-Type": "text/event-stream-extra; charset=utf-8" },
+				headers: {
+					"Content-Type": "application/x-ndjson-extra; charset=utf-8",
+				},
 			}),
 		)
 		assert.strictEqual(await rpc("value")(), 42)
 	})
 
-	it("recognizes SSE with media type parameters", async () => {
-		globalThis.__SEAMLESSRPC_SSE = true
+	it("recognizes JSONL with media type parameters", async () => {
+		globalThis.__SEAMLESSRPC_STREAMING = true
 		window.addEventListener = mock.fn()
 		window.removeEventListener = mock.fn()
 		mockResponse(
 			new Response("", {
-				headers: { "content-type": "Text/Event-Stream; charset=utf-8" },
+				headers: { "content-type": "Application/X-Ndjson; charset=utf-8" },
 			}),
 		)
 		const stream = await rpc("events")()
@@ -167,7 +167,7 @@ describe("rpc", () => {
 		assert.deepStrictEqual(await execute(), { hello: "world" })
 	})
 
-	describe("SSE", () => {
+	describe("JSONL", () => {
 		let addEventListener: Mock<typeof window.addEventListener>
 		let removeEventListener: Mock<typeof window.removeEventListener>
 
@@ -176,7 +176,7 @@ describe("rpc", () => {
 		let _execute: ReturnType<typeof rpc>
 
 		beforeEach(() => {
-			globalThis.__SEAMLESSRPC_SSE = true
+			globalThis.__SEAMLESSRPC_STREAMING = true
 
 			addEventListener = window.addEventListener = mock.fn()
 			removeEventListener = window.removeEventListener = mock.fn()
@@ -190,7 +190,7 @@ describe("rpc", () => {
 					}),
 					{
 						status: 200,
-						headers: { "content-type": "text/event-stream" },
+						headers: { "content-type": "application/x-ndjson" },
 					},
 				),
 			)
@@ -212,20 +212,26 @@ describe("rpc", () => {
 
 		const encoder = new TextEncoder()
 
-		function enqueueMessage({ event, data }: EventSourceMessage) {
+		function enqueueMessage(frame: unknown) {
 			responseStreamController.enqueue(
-				encoder.encode(
-					event == null ?
-						`data:${JSON.stringify(data)}\n\n`
-					:	`event:${event}\ndata:${JSON.stringify(data)}\n\n`,
-				),
+				encoder.encode(`${JSON.stringify(frame)}\n`),
 			)
 		}
+		for (const frame of [{}, [3, 1], [0], [2, null], [1, null]]) {
+			it(`rejects malformed frame ${JSON.stringify(frame)}`, async () => {
+				const reader = (await execute()).getReader()
+				enqueueMessage(frame)
+				await assert.rejects(reader.read(), /Invalid stream frame/)
+				assert(getSignal().aborted)
+			})
+		}
+		it("throws if the response is an event stream but JSONL support is not enabled", async () => {
+			globalThis.__SEAMLESSRPC_STREAMING = false
 
-		it("throws if the response is an event stream but SSE support is not enabled", async () => {
-			globalThis.__SEAMLESSRPC_SSE = false
-
-			await assert.rejects(execute(), new Error("SSE support is not enabled."))
+			await assert.rejects(
+				execute(),
+				new Error("JSONL support is not enabled."),
+			)
 			assert.strictEqual(getSignal().aborted, true)
 		})
 
@@ -286,8 +292,8 @@ describe("rpc", () => {
 
 			const reader = stream.getReader()
 
-			enqueueMessage({ data: "hello" })
-			enqueueMessage({ data: "world" })
+			enqueueMessage([0, "hello"])
+			enqueueMessage([0, "world"])
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
@@ -299,14 +305,13 @@ describe("rpc", () => {
 			})
 		})
 
-		it("decodes byte-fragmented UTF-8, BOM, mixed endings and multiline data", async () => {
+		it("decodes byte-fragmented UTF-8, BOM, CRLF, nested tuples and a final line without LF", async () => {
 			const reader = (await execute()).getReader()
-			const wire =
-				'\uFEFFdata: "🍊"\r\n\r\nevent:error\r\r:keepalive\nid:1\nretry:3\nunknown\nevent:connected\nevent\ndata: [1,\r\ndata:2]\r\rdata:3\n\ndata:4\n'
+			const wire = '\uFEFF[2]\r\n[0,"🍊\\n"]\r\n[0,[1,2]]\n[0,null]'
 			for (const byte of encoder.encode(wire))
 				responseStreamController.enqueue(Uint8Array.of(byte))
 			responseStreamController.close()
-			for (const value of ["🍊", [1, 2], 3])
+			for (const value of ["🍊\n", [1, 2], null])
 				assert.deepStrictEqual(await reader.read(), { done: false, value })
 			assert((await reader.read()).done)
 		})
@@ -314,7 +319,7 @@ describe("rpc", () => {
 		it("preserves large fragmented values without a new message size limit", async () => {
 			const reader = (await execute()).getReader()
 			const value = "a".repeat(2 ** 20)
-			const bytes = encoder.encode(`data:"${value}"\n\n`)
+			const bytes = encoder.encode(`[0,"${value}"]\n`)
 			for (let i = 0; i < bytes.length; i += 257)
 				responseStreamController.enqueue(bytes.subarray(i, i + 257))
 			assert.strictEqual((await reader.read()).value, value)
@@ -323,9 +328,7 @@ describe("rpc", () => {
 
 		it("aborts on malformed data and discards later events", async () => {
 			const reader = (await execute()).getReader()
-			responseStreamController.enqueue(
-				encoder.encode("data:invalid\n\ndata:1\n\n"),
-			)
+			responseStreamController.enqueue(encoder.encode("invalid\n[0,1]\n"))
 			await assert.rejects(reader.read(), SyntaxError)
 			assert(getSignal().aborted)
 			assert.strictEqual(removeEventListener.mock.callCount(), 1)
@@ -333,18 +336,16 @@ describe("rpc", () => {
 
 		it("cancels during an incomplete event", async () => {
 			const reader = (await execute()).getReader()
-			responseStreamController.enqueue(encoder.encode("data: ["))
+			responseStreamController.enqueue(encoder.encode("[0,"))
 			await new Promise<void>((resolve) => setImmediate(resolve))
 			await reader.cancel()
 			assert(getSignal().aborted)
 			assert.strictEqual(removeEventListener.mock.callCount(), 1)
 		})
 
-		it("aborts an overflowing SSE subscription", async () => {
+		it("aborts an overflowing JSONL subscription", async () => {
 			const stream = await execute()
-			responseStreamController.enqueue(
-				encoder.encode("data:1\n\n".repeat(1025)),
-			)
+			responseStreamController.enqueue(encoder.encode("[0,1]\n".repeat(1025)))
 			await new Promise<void>((resolve) => setImmediate(resolve))
 			assert.strictEqual(getSignal().aborted, true)
 			await assert.rejects(stream.getReader().read(), /buffer limit/)
@@ -355,8 +356,8 @@ describe("rpc", () => {
 
 			const reader = stream.getReader()
 
-			enqueueMessage({ event: "connected", data: "" })
-			enqueueMessage({ data: "hello" })
+			enqueueMessage([2])
+			enqueueMessage([0, "hello"])
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
@@ -377,22 +378,10 @@ describe("rpc", () => {
 			})
 		})
 
-		it("errors the stream when the server sends an error event", async () => {
-			const stream = await execute()
-
-			const reader = stream.getReader()
-
-			enqueueMessage({ event: "error", data: "Something went wrong." })
-
-			await assert.rejects(reader.read(), new Error('"Something went wrong."'))
-		})
-
 		it("decodes typed stream errors", async () => {
 			const reader = (await execute()).getReader()
 			responseStreamController.enqueue(
-				encoder.encode(
-					'event:error\ndata:{"code":"INTERNAL","message":"failed"}\n\n',
-				),
+				encoder.encode('[1,{"code":"INTERNAL","message":"failed"}]\n'),
 			)
 			await assert.rejects(reader.read(), {
 				problem: { code: "INTERNAL", message: "failed" },

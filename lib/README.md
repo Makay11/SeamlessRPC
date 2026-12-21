@@ -39,7 +39,7 @@ Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
 
 - 🎉 End-to-end TypeScript
 - 🚫 Zero boilerplate
-- 📡 Optional [server-sent events](https://en.wikipedia.org/wiki/Server-sent_events) support for real-time [subscriptions](#-subscriptions)
+- 📡 Optional JSON Lines support for real-time [subscriptions](#-subscriptions)
 - 🪶 Extremely small client bundle size addition
 - 🔗 Directly import and call tailored server functions from client code
 - 📄 Co-locate client and server files (or don't 🤷)
@@ -243,7 +243,7 @@ Supply your application's `getAccessToken` or omit the token hook when using coo
 
 Applying `withOptions` again preserves earlier settings. The last timeout and header values win, and aborting any supplied signal cancels the call. `isRpcClient(fn)` identifies a generated procedure or a configured copy.
 
-Set `timeoutMs` globally or per call. A timeout applies to the whole fetch, including SSE consumption. Leave it unset for long-lived subscriptions. An abort normally rejects with `AbortError` and a timeout with `TimeoutError`. Aborting a request cannot undo a mutation. Server handlers can pass `useRequestSignal()` from `seamlessrpc/server` to downstream operations that support cancellation. Disconnect detection depends on the HTTP host forwarding cancellation to the incoming request.
+Set `timeoutMs` globally or per call. A timeout applies to the whole fetch, including stream consumption. Leave it unset for long-lived subscriptions. An abort normally rejects with `AbortError` and a timeout with `TimeoutError`. Aborting a request cannot undo a mutation. Server handlers can pass `useRequestSignal()` from `seamlessrpc/server` to downstream operations that support cancellation. Disconnect detection depends on the HTTP host forwarding cancellation to the incoming request.
 
 ## Procedure middleware
 
@@ -305,7 +305,7 @@ Validation failures throw `ValidationError` with JSON-compatible issue messages 
 
 ## 🚨 Errors
 
-The default Hono and Elysia adapters send JSON problems with a machine-readable `code`, a public `message`, and optional JSON `details`. The client exposes the parsed problem on `RpcClientError.problem` and retains the original HTTP response. Stream failures after connection use the same format in an SSE error event. The HTTP status of an established stream remains 200.
+The default Hono and Elysia adapters send JSON problems with a machine-readable `code`, a public `message`, and optional JSON `details`. The client exposes the parsed problem on `RpcClientError.problem` and retains the original HTTP response. Stream failures after connection use the same format in a JSONL error frame. The HTTP status of an established stream remains 200.
 
 | Code                     | HTTP status | Meaning                                            |
 | ------------------------ | ----------- | -------------------------------------------------- |
@@ -444,7 +444,7 @@ Take a look at [lib/src/result.ts](https://github.com/Makay11/SeamlessRPC/blob/m
 
 ## 📡 Subscriptions
 
-Subscriptions allow clients to receive real-time updates from the server via [server-sent events (SSE)](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events).
+Subscriptions allow clients to receive real-time updates from the server via JSON Lines (JSONL).
 
 Client support needs to be explicitly enabled because it increases the client bundle size by a small amount.
 
@@ -455,7 +455,7 @@ import { rpc } from "seamlessrpc/vite"
 export default defineConfig({
   plugins: [
     rpc({
-      sse: true,
+      streaming: true,
     }),
   ],
 })
@@ -463,7 +463,11 @@ export default defineConfig({
 
 Then you can just return a [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream) from your exposed server functions. These functions can still receive inputs and throw errors as usual. For convenience, SeamlessRPC provides a helper function `eventStream` that makes it easier to set up and clean up an event stream.
 
-By default, `eventStream` and the browser client each buffer up to 1,024 unread events per subscription. Overflow errors the stream, discards pending events, and runs cleanup. Pass a positive integer as the second argument to `eventStream(setup, maxBufferedEvents)` to change the server limit. Limit individual message sizes separately. The browser decodes UTF-8 SSE streams incrementally and reads only the `event` and `data` fields. It ignores retry intervals and event IDs and does not reconnect automatically.
+By default, `eventStream` and the browser client each buffer up to 1,024 unread events per subscription. Overflow errors the stream, discards pending events, and runs cleanup. Pass a positive integer as the second argument to `eventStream(setup, maxBufferedEvents)` to change the server limit. Limit individual message sizes separately. The client does not reconnect automatically.
+
+Both adapters send `application/x-ndjson` with one UTF-8 JSON array per line. The first line `[2]` opens the subscription immediately. Each `[0, value]` carries one JSON value, including arrays and null. A terminal `[1, problem]` reports a typed error. Normal completion closes the response. The client accepts LF and CRLF and rejects malformed frames.
+
+When migrating from SSE, replace `sse: true` with `streaming: true` and deploy client and server together. The wire formats are incompatible.
 
 Procedures can also return an async iterable, such as an async generator. SeamlessRPC converts it to a `ReadableStream`; cancelling the stream calls the iterator's `return` method so generator cleanup runs. Clients receive a `ReadableStream` in both cases.
 
@@ -534,7 +538,7 @@ Take a look at [sandbox/src/components/OnlineChat.vue](https://github.com/Makay1
 - Use HTTPS and short-lived credentials. For cookie sessions, use `Secure`, `HttpOnly`, and an appropriate `SameSite` policy. Check the browser origin against an explicit allowlist and validate CSRF tokens on state-changing requests. Configure credentialed CORS only for trusted origins. Require JSON even when using a custom adapter.
 - Set body size limits before framework parsing and bound schema lengths, array sizes, and nesting. Apply per-user and per-IP rate limits, cap concurrent streams, and set idle deadlines. The event queue limit counts events. Enforce byte limits separately.
 - Only put public information in `RpcError`, validation messages, and details. Redact secrets and personal data in diagnostic logs. Disable route logging with `files.logProcedures: false` if paths are sensitive.
-- Forward disconnects to the request signal, cancel the response body when a connection closes, and release subscription resources in cleanup callbacks. Test this through the production proxy with SSE buffering disabled.
+- Forward disconnects to the request signal, cancel the response body when a connection closes, and release subscription resources in cleanup callbacks. Test this through the production proxy with response buffering disabled.
 
 ## 🔌 Adapters
 
@@ -552,7 +556,7 @@ const app = new Elysia().post("/rpc/*", async (ctx) =>
 )
 ```
 
-The adapter accepts `files`, `onRequest`, `onDiagnostic`, and `onError` options like the Hono adapter. `useContext()` from `seamlessrpc/elysia` accesses the current Elysia context within a procedure. It supports ordinary responses and SSE streams.
+The adapter accepts `files`, `onRequest`, `onDiagnostic`, and `onError` options like the Hono adapter. `useContext()` from `seamlessrpc/elysia` accesses the current Elysia context within a procedure. It supports ordinary responses and JSONL streams.
 
 ### <img src="icons/logos--hono.svg" alt="" height="18"> Hono
 
@@ -708,9 +712,9 @@ Run `pnpm build` first in `lib`. It compiles the library, runs validation and ty
 | `pnpm browser`     | The same bundles in headless Chromium. Set `CHROME_PATH` to an existing Chrome or Chromium executable if it differs from `/usr/bin/chromium`.                                  |
 | `pnpm consumer`    | Packs a local tarball, installs it in a temporary project, compiles the type contracts, and imports every public entry point. Requires registry access or cached dependencies. |
 | `pnpm stress`      | Four rounds of 32 concurrent streams per adapter. Checks delivery, cancellation, overflow, and cleanup. Reports heap usage after garbage collection for comparison.            |
-| `pnpm size`        | Minified, gzip, and Brotli bytes for one browser stub, with and without SSE                                                                                                    |
+| `pnpm size`        | Minified, gzip, and Brotli bytes for one browser stub, with and without streaming                                                                                              |
 
-The size check uses Vite with Oxc and an ES2022 target. It also reports the cost of retaining both `configureClient` and `withOptions` in the current checkout. It fails above 950 gzip bytes for a single ordinary stub or 3,300 gzip bytes with SSE. To compare single stubs from another revision using the same build settings, run `pnpm size /path/to/other/lib` after installing that revision's dependencies. These measurements exclude Vue, server adapters, and application code.
+The size check uses Vite with Oxc and an ES2022 target. It also reports the cost of retaining both `configureClient` and `withOptions` in the current checkout. It fails above 950 gzip bytes for a single ordinary stub or 3,300 gzip bytes with streaming. To compare single stubs from another revision using the same build settings, run `pnpm size /path/to/other/lib` after installing that revision's dependencies. These measurements exclude Vue, server adapters, and application code.
 
 ## 📄 License
 

@@ -1,13 +1,13 @@
 import type { JsonValue, Promisable } from "type-fest"
 
 import { eventStream } from "./shared/eventStream.ts"
-import { parseProblem, type RpcProblem } from "./shared/problem.ts"
+import { asProblem, parseProblem, type RpcProblem } from "./shared/problem.ts"
 
 export type { RpcProblem } from "./shared/problem.ts"
 
 declare const __SEAMLESSRPC_URL: string
 declare const __SEAMLESSRPC_CREDENTIALS: RequestCredentials
-declare const __SEAMLESSRPC_SSE: boolean
+declare const __SEAMLESSRPC_STREAMING: boolean
 
 export class RpcClientError extends Error {
 	public response
@@ -111,10 +111,10 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 			return
 		}
 
-		if (/^\s*text\/event-stream\s*(?:;|$)/i.test(type)) {
-			if (!__SEAMLESSRPC_SSE) {
+		if (/^\s*application\/x-ndjson\s*(?:;|$)/i.test(type)) {
+			if (!__SEAMLESSRPC_STREAMING) {
 				abortController.abort()
-				throw new Error("SSE support is not enabled.")
+				throw new Error("JSONL support is not enabled.")
 			}
 
 			function abort() {
@@ -126,23 +126,24 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 			return eventStream(({ enqueue, close, error }) => {
 				response
 					.body!.pipeThrough(new TextDecoderStream())
-					.pipeThrough(parseEvents())
+					.pipeThrough(splitLines())
 					.pipeTo(
 						new WritableStream({
-							write(message) {
-								if (message.event === "connected") return
-
-								if (message.event === "error") {
-									const body = parseProblem(message.data)
-									error(
-										body != null ?
-											new RpcClientError(response, body)
-										:	new Error(message.data),
-									)
+							write(line) {
+								const frame: unknown = JSON.parse(line)
+								if (!Array.isArray(frame))
+									throw new Error("Invalid stream frame")
+								if (frame.length === 1 && frame[0] === 2) return
+								if (frame.length === 2 && frame[0] === 0) {
+									enqueue(frame[1] as JsonValue)
 									return
 								}
-
-								enqueue(JSON.parse(message.data) as JsonValue)
+								if (frame.length === 2 && frame[0] === 1) {
+									const body = asProblem(frame[1])
+									if (body !== undefined)
+										throw new RpcClientError(response, body)
+								}
+								throw new Error("Invalid stream frame")
 							},
 							close,
 						}),
@@ -164,40 +165,23 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 	return execute
 }
 
-// Fetch handles cancellation and TextDecoderStream handles UTF-8 and BOM.
-// RPC only consumes event and data. There is no reconnect or last-event ID.
-function parseEvents() {
-	let event = ""
-	let data: Array<string> = []
-	let fragments: Array<string> = []
-	let afterCR = false
-	return new TransformStream<string, { event: string; data: string }>({
+function splitLines() {
+	const fragments: Array<string> = []
+	return new TransformStream<string, string>({
 		transform(chunk, controller) {
-			// Scan each fragment once, even when a long line arrives byte by byte.
-			let start = afterCR && chunk.startsWith("\n") ? 1 : 0
-			afterCR = chunk.endsWith("\r")
-			const endings = /\r\n?|\n/g
-			endings.lastIndex = start
-			for (const match of chunk.matchAll(endings)) {
-				fragments.push(chunk.slice(start, match.index))
-				const line = fragments.join("")
-				fragments = []
-				start = match.index + match[0].length
-				if (line === "") {
-					if (data.length > 0)
-						controller.enqueue({ event, data: data.join("\n") })
-					event = ""
-					data = []
-					continue
-				}
-				const field = /^(data|event)(?:: ?(.*))?$/s.exec(line)
-				if (field !== null) {
-					const value = field[2] ?? ""
-					if (field[1] === "data") data.push(value)
-					else event = value
-				}
+			let start = 0
+			for (;;) {
+				const end = chunk.indexOf("\n", start)
+				if (end === -1) break
+				fragments.push(chunk.slice(start, end))
+				controller.enqueue(fragments.join(""))
+				fragments.length = 0
+				start = end + 1
 			}
 			if (start < chunk.length) fragments.push(chunk.slice(start))
+		},
+		flush(controller) {
+			if (fragments.length > 0) controller.enqueue(fragments.join(""))
 		},
 	})
 }

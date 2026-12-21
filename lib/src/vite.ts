@@ -12,7 +12,7 @@ import { getHashedProcedureId, getProcedureId } from "./shared/procedureId.ts"
 export type Options = {
 	url?: string | undefined
 	credentials?: RequestCredentials | undefined
-	sse?: boolean | undefined
+	streaming?: boolean | undefined
 	rootDir?: string | undefined
 	include?: string | Array<string> | undefined
 	exclude?: string | Array<string> | undefined
@@ -24,7 +24,7 @@ type CreateExport = (id: string, name: string, binding: string) => string
 export function rpc({
 	url = "/rpc",
 	credentials = "same-origin",
-	sse = false,
+	streaming = false,
 	rootDir = DEFAULT_ROOT_DIR,
 	include = DEFAULT_INCLUDE,
 	exclude = DEFAULT_EXCLUDE,
@@ -42,7 +42,7 @@ export function rpc({
 				...config.define,
 				__SEAMLESSRPC_URL: JSON.stringify(url),
 				__SEAMLESSRPC_CREDENTIALS: JSON.stringify(credentials),
-				__SEAMLESSRPC_SSE: JSON.stringify(sse),
+				__SEAMLESSRPC_STREAMING: JSON.stringify(streaming),
 			}
 		},
 

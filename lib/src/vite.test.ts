@@ -49,7 +49,7 @@ describe("rpc", () => {
 		assert.deepStrictEqual(config.define, {
 			__SEAMLESSRPC_URL: '"/rpc"',
 			__SEAMLESSRPC_CREDENTIALS: '"same-origin"',
-			__SEAMLESSRPC_SSE: "false",
+			__SEAMLESSRPC_STREAMING: "false",
 		})
 	})
 
@@ -57,7 +57,7 @@ describe("rpc", () => {
 		const plugin = rpc({
 			url: "/rpc/v1",
 			credentials: "include",
-			sse: true,
+			streaming: true,
 		})
 
 		const config: UserConfig = {}
@@ -67,7 +67,7 @@ describe("rpc", () => {
 		assert.deepStrictEqual(config.define, {
 			__SEAMLESSRPC_URL: '"/rpc/v1"',
 			__SEAMLESSRPC_CREDENTIALS: '"include"',
-			__SEAMLESSRPC_SSE: "true",
+			__SEAMLESSRPC_STREAMING: "true",
 		})
 	})
 
@@ -75,7 +75,7 @@ describe("rpc", () => {
 		const plugin = rpc({
 			url: "/rpc/v1",
 			credentials: "include",
-			sse: true,
+			streaming: true,
 		})
 
 		const config: UserConfig = {
@@ -90,7 +90,7 @@ describe("rpc", () => {
 			foo: '"bar"',
 			__SEAMLESSRPC_URL: '"/rpc/v1"',
 			__SEAMLESSRPC_CREDENTIALS: '"include"',
-			__SEAMLESSRPC_SSE: "true",
+			__SEAMLESSRPC_STREAMING: "true",
 		})
 	})
 
