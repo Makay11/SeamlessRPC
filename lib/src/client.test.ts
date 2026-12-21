@@ -3,7 +3,13 @@ import { beforeEach, describe, it, type Mock, mock } from "node:test"
 
 import type { EventSourceMessage } from "eventsource-parser/stream"
 
-import { configureClient, rpc, RpcClientError, withOptions } from "./client.ts"
+import {
+	configureClient,
+	isRpcClient,
+	rpc,
+	RpcClientError,
+	withOptions,
+} from "./client.ts"
 
 declare global {
 	var __SEAMLESSRPC_URL: string
@@ -353,6 +359,36 @@ describe("rpc", () => {
 		})
 	})
 
+	it("composes headers and abort signals without mutating the source", async () => {
+		const first = new AbortController()
+		const second = new AbortController()
+		const base = withOptions(rpc("user"), {
+			headers: { Authorization: "token", Tenant: "old" },
+			signal: first.signal,
+		})
+		assert(isRpcClient(base))
+		const call = withOptions(base, {
+			headers: { tenant: "new" },
+			signal: second.signal,
+		})
+		mockResponse(Response.json(1))
+		assert.strictEqual(await call(), 1)
+		const headers = new Headers(fetch.mock.calls[0]!.arguments[1]!.headers)
+		assert.strictEqual(headers.get("authorization"), "token")
+		assert.strictEqual(headers.get("tenant"), "new")
+		second.abort()
+		await assert.rejects(call(), { name: "AbortError" })
+		mockResponse(Response.json(2))
+		assert.strictEqual(await base(), 2)
+		assert.strictEqual(
+			new Headers(fetch.mock.calls[1]!.arguments[1]!.headers).get("tenant"),
+			"old",
+		)
+		first.abort()
+		await assert.rejects(withOptions(base, { timeoutMs: 100 })(), {
+			name: "AbortError",
+		})
+	})
 	it("applies runtime configuration and per-call options", async (t) => {
 		t.after(() => {
 			configureClient({})

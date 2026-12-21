@@ -34,7 +34,10 @@ export type ClientOptions = Omit<CallOptions, "signal"> & {
 }
 
 let defaults: ClientOptions = {}
-const ids = new WeakMap<object, string>()
+const bindings = new WeakMap<object, { id: string; options: CallOptions }>()
+export function isRpcClient(value: object) {
+	return bindings.has(value)
+}
 
 export function configureClient(options: ClientOptions) {
 	defaults = { ...options }
@@ -44,9 +47,23 @@ export function withOptions<Args extends Array<JsonValue>, Result>(
 	procedure: (...args: Args) => Promise<Result>,
 	options: CallOptions,
 ): (...args: Args) => Promise<Result> {
-	const id = ids.get(procedure)
-	if (id === undefined) throw new TypeError("Expected a Vite RPC procedure")
-	return rpc(id, options) as unknown as (...args: Args) => Promise<Result>
+	const binding = bindings.get(procedure)
+	if (binding === undefined)
+		throw new TypeError("Expected a Vite RPC procedure")
+	const previous = binding.options
+	const headers = new Headers(previous.headers)
+	for (const [key, value] of Object.entries(options.headers ?? {}))
+		headers.set(key, value)
+	const merged = {
+		...previous,
+		...options,
+		headers: Object.fromEntries(headers),
+	}
+	if (previous.signal != null && options.signal != null)
+		merged.signal = AbortSignal.any([previous.signal, options.signal])
+	return rpc(binding.id, merged) as unknown as (
+		...args: Args
+	) => Promise<Result>
 }
 
 export function rpc(procedureId: string, options: CallOptions = {}) {
@@ -152,6 +169,6 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 
 		return response.json() as Promise<JsonValue>
 	}
-	ids.set(execute, procedureId)
+	bindings.set(execute, { id: procedureId, options })
 	return execute
 }
