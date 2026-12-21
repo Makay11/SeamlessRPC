@@ -240,6 +240,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.plan-release.outputs.version }}
+          CHANNEL: ${{ needs.plan-release.outputs.channel }}
         run: |
           tag="v$VERSION"
           existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
@@ -249,6 +250,10 @@ jobs:
             if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
           fi
           flags=()
-          if [[ "$VERSION" == *-* ]]; then flags=(--prerelease --latest=false); fi
+          changelog=CHANGELOG.md
+          if [[ "$CHANNEL" != latest ]]; then
+            changelog="CHANGELOG.$CHANNEL.md"
+            flags=(--prerelease --latest=false)
+          fi
           gh release create "$tag" "${flags[@]}" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$tag" --generate-notes \
-            --notes "Please refer to [CHANGELOG.md](https://github.com/Makay11/SeamlessRPC/blob/main/CHANGELOG.md) for details."
+            --notes "Please refer to [$changelog](https://github.com/$GITHUB_REPOSITORY/blob/$tag/$changelog) for details."
