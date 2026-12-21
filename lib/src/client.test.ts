@@ -290,6 +290,47 @@ describe("rpc", () => {
 			})
 		})
 
+		it("decodes byte-fragmented UTF-8, BOM, mixed endings and multiline data", async () => {
+			const reader = (await execute()).getReader()
+			const wire =
+				'\uFEFFdata: "🍊"\r\n\r\nevent:error\r\r:keepalive\nid:1\nretry:3\nunknown\nevent:connected\nevent\ndata: [1,\r\ndata:2]\r\rdata:3\n\ndata:4\n'
+			for (const byte of encoder.encode(wire))
+				responseStreamController.enqueue(Uint8Array.of(byte))
+			responseStreamController.close()
+			for (const value of ["🍊", [1, 2], 3])
+				assert.deepStrictEqual(await reader.read(), { done: false, value })
+			assert((await reader.read()).done)
+		})
+
+		it("preserves large fragmented values without a new message size limit", async () => {
+			const reader = (await execute()).getReader()
+			const value = "a".repeat(2 ** 20)
+			const bytes = encoder.encode(`data:"${value}"\n\n`)
+			for (let i = 0; i < bytes.length; i += 257)
+				responseStreamController.enqueue(bytes.subarray(i, i + 257))
+			assert.strictEqual((await reader.read()).value, value)
+			await reader.cancel()
+		})
+
+		it("aborts on malformed data and discards later events", async () => {
+			const reader = (await execute()).getReader()
+			responseStreamController.enqueue(
+				encoder.encode("data:invalid\n\ndata:1\n\n"),
+			)
+			await assert.rejects(reader.read(), SyntaxError)
+			assert(getSignal().aborted)
+			assert.strictEqual(removeEventListener.mock.callCount(), 1)
+		})
+
+		it("cancels during an incomplete event", async () => {
+			const reader = (await execute()).getReader()
+			responseStreamController.enqueue(encoder.encode("data: ["))
+			await new Promise<void>((resolve) => setImmediate(resolve))
+			await reader.cancel()
+			assert(getSignal().aborted)
+			assert.strictEqual(removeEventListener.mock.callCount(), 1)
+		})
+
 		it("aborts an overflowing SSE subscription", async () => {
 			const stream = await execute()
 			responseStreamController.enqueue(

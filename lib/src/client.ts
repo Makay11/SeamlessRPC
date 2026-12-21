@@ -1,4 +1,3 @@
-import { EventSourceParserStream } from "eventsource-parser/stream"
 import type { JsonValue, Promisable } from "type-fest"
 
 import { eventStream } from "./shared/eventStream.ts"
@@ -135,7 +134,7 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 			return eventStream(({ enqueue, close, error }) => {
 				response
 					.body!.pipeThrough(new TextDecoderStream())
-					.pipeThrough(new EventSourceParserStream())
+					.pipeThrough(parseEvents())
 					.pipeTo(
 						new WritableStream({
 							write(message) {
@@ -171,4 +170,42 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 	}
 	bindings.set(execute, { id: procedureId, options })
 	return execute
+}
+
+// Fetch handles cancellation and TextDecoderStream handles UTF-8 and BOM.
+// RPC only consumes event and data. There is no reconnect or last-event ID.
+function parseEvents() {
+	let event = ""
+	let data: Array<string> = []
+	let fragments: Array<string> = []
+	let afterCR = false
+	return new TransformStream<string, { event: string; data: string }>({
+		transform(chunk, controller) {
+			// Scan each fragment once, even when a long line arrives byte by byte.
+			let start = afterCR && chunk.startsWith("\n") ? 1 : 0
+			afterCR = chunk.endsWith("\r")
+			const endings = /\r\n?|\n/g
+			endings.lastIndex = start
+			for (const match of chunk.matchAll(endings)) {
+				fragments.push(chunk.slice(start, match.index))
+				const line = fragments.join("")
+				fragments = []
+				start = match.index + match[0].length
+				if (line === "") {
+					if (data.length > 0)
+						controller.enqueue({ event, data: data.join("\n") })
+					event = ""
+					data = []
+					continue
+				}
+				const field = /^(data|event)(?:: ?(.*))?$/s.exec(line)
+				if (field !== null) {
+					const value = field[2] ?? ""
+					if (field[1] === "data") data.push(value)
+					else event = value
+				}
+			}
+			if (start < chunk.length) fragments.push(chunk.slice(start))
+		},
+	})
 }
