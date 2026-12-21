@@ -98,12 +98,10 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 			abortController.abort()
 			throw error
 		}
+		const type = response.headers.get("Content-Type") ?? ""
 		if (!response.ok) {
 			const body =
-				(
-					response.headers.get("content-type")?.includes("application/json")
-					=== true
-				) ?
+				type.includes("application/json") ?
 					parseProblem(await response.clone().text())
 				:	undefined
 			throw new RpcClientError(response, body)
@@ -113,13 +111,7 @@ export function rpc(procedureId: string, options: CallOptions = {}) {
 			return
 		}
 
-		if (
-			response.headers
-				.get("Content-Type")
-				?.split(";", 1)[0]!
-				.trim()
-				.toLowerCase() === "text/event-stream"
-		) {
+		if (/^\s*text\/event-stream\s*(?:;|$)/i.test(type)) {
 			if (!__SEAMLESSRPC_SSE) {
 				abortController.abort()
 				throw new Error("SSE support is not enabled.")

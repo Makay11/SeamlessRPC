@@ -66,6 +66,15 @@ describe("rpc", () => {
 		fetch.mock.mockImplementationOnce(async () => Promise.resolve(response))
 	}
 
+	it("requires an exact SSE media type before parameters", async () => {
+		mockResponse(
+			new Response("42", {
+				headers: { "Content-Type": "text/event-stream-extra; charset=utf-8" },
+			}),
+		)
+		assert.strictEqual(await rpc("value")(), 42)
+	})
+
 	it("recognizes SSE with media type parameters", async () => {
 		globalThis.__SEAMLESSRPC_SSE = true
 		window.addEventListener = mock.fn()
