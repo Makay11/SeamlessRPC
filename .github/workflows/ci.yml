@@ -28,6 +28,9 @@ jobs:
       - name: Build and validate library
         run: pnpm build
         working-directory: lib
+      - name: Check client bundle budgets
+        working-directory: lib
+        run: pnpm size
       - name: Test production bundles in Chrome
         working-directory: lib
         run: CHROME_PATH="$(command -v google-chrome)" pnpm browser

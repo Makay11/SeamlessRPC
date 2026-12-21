@@ -67,6 +67,7 @@
 		"postbuild": "pnpm validate && pnpm integration && publint",
 		"integration": "node integration/run.mjs",
 		"browser": "node integration/run.mjs --browser",
+		"size": "node integration/size.mjs",
 		"prepublish": "pnpm build"
 	},
 	"dependencies": {
