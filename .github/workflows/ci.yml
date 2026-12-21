@@ -9,13 +9,17 @@ permissions:
 
 jobs:
   validate:
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           package_json_file: ./package.json
           cache: true
@@ -45,6 +49,18 @@ jobs:
         run: pnpm build
         working-directory: sandbox
 
+      - name: Pack the validated library
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: pnpm --dir lib pack --out "$RUNNER_TEMP/seamlessrpc.tgz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: upload
+        with:
+          name: seamlessrpc-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/seamlessrpc.tgz
+          if-no-files-found: error
+          retention-days: 7
+
   compatibility:
     strategy:
       fail-fast: false
@@ -56,11 +72,13 @@ jobs:
       run:
         working-directory: lib
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           package_json_file: ./package.json
       - run: pnpm install --frozen-lockfile
@@ -73,3 +91,147 @@ jobs:
       - run: pnpm exec tsc -p tsconfig.lib.json
       - run: pnpm test:api
       - run: pnpm integration
+
+  plan-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Makay11/SeamlessRPC'
+    needs: [validate, compatibility]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          version_at() {
+            gh api "repos/$GITHUB_REPOSITORY/contents/lib/package.json?ref=$1" \
+              -H 'Accept: application/vnd.github.raw+json' --jq '.version'
+          }
+          previous=$(version_at "$BEFORE")
+          version=$(version_at "$GITHUB_SHA")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$version" != "$previous" ]] || exit 0
+          printf '%s\n' "$previous" "$version" | sort -VC
+
+          # Never let Actions implicitly create an unrestricted npm environment.
+          env_url="repos/$GITHUB_REPOSITORY/environments/npm"
+          gh api "$env_url" --jq '.deployment_branch_policy.custom_branch_policies' | grep -Fx true
+          gh api "$env_url/deployment-branch-policies" \
+            --jq '.total_count == 1 and .branch_policies[0].type == "branch" and .branch_policies[0].name == "main"' | grep -Fx true
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  stage:
+    outputs:
+      integrity: ${{ steps.stage.outputs.integrity }}
+    needs: [validate, plan-release]
+    if: needs.plan-release.outputs.version != ''
+    runs-on: ubuntu-latest
+    environment: npm
+    concurrency: npm-seamlessrpc
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      # No checkout, dependency installation, or repository scripts in privileged jobs.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12.30.1
+      - name: Require a single artifact ID
+        env:
+          ARTIFACT_ID: ${{ needs.validate.outputs.artifact }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.validate.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/package
+          digest-mismatch: error
+      - name: Verify and stage the exact tarball
+        id: stage
+        shell: bash
+        env:
+          VERSION: ${{ needs.plan-release.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" \
+            --jq ".[] | select(.ref == \"refs/tags/v$VERSION\") | .object.sha")
+          [[ -z "$existing" || "$existing" == "$GITHUB_SHA" ]]
+          unset GH_TOKEN
+          tarball="$RUNNER_TEMP/package/seamlessrpc.tgz"
+          [[ -f "$tarball" && ! -L "$tarball" ]]
+          tar -xOzf "$tarball" package/package.json | node -e '
+            const pkg = JSON.parse(require("fs").readFileSync(0))
+            if (pkg.name !== "seamlessrpc" || pkg.version !== process.env.VERSION || pkg.publishConfig)
+              throw Error("Unexpected package identity or publish configuration")
+          '
+          integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
+          echo "integrity=$integrity" >> "$GITHUB_OUTPUT"
+          published=$(curl -fsS https://registry.npmjs.org/seamlessrpc |
+            node -p "JSON.parse(require('fs').readFileSync(0)).versions[process.env.VERSION]?.dist.integrity ?? ''")
+          if [[ -n "$published" ]]; then
+            test "$published" = "$integrity"
+          else
+            pnpm stage publish "$tarball" --registry https://registry.npmjs.org/ --access public \
+              --ignore-scripts --no-git-checks --provenance
+            echo "Review seamlessrpc@$VERSION in npm's Staged Packages and approve with 2FA." >> "$GITHUB_STEP_SUMMARY"
+            echo "Expected integrity: \`$integrity\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  verify-publication:
+    needs: [plan-release, stage]
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 35
+    steps:
+      - name: Wait for npm approval and verify the published tarball
+        shell: bash
+        env:
+          VERSION: ${{ needs.plan-release.outputs.version }}
+          EXPECTED: ${{ needs.stage.outputs.integrity }}
+        run: |
+          [[ "$EXPECTED" =~ ^sha512-[A-Za-z0-9+/]{86}==$ ]]
+          for attempt in {1..60}; do
+            status=$(curl -sS --max-time 10 -o metadata.json -w '%{http_code}' \
+              "https://registry.npmjs.org/seamlessrpc/$VERSION")
+            case "$status" in
+              200)
+                node -e '
+                  const pkg = JSON.parse(require("fs").readFileSync("metadata.json"))
+                  if (pkg.name !== "seamlessrpc" || pkg.version !== process.env.VERSION ||
+                      pkg.dist?.integrity !== process.env.EXPECTED)
+                    throw Error("Published package does not match the staged tarball")
+                '
+                exit 0 ;;
+              404|429|5??) sleep 30 ;;
+              *) echo "Unexpected registry status $status"; exit 1 ;;
+            esac
+          done
+          echo "::error::After npm approval, re-run failed jobs to verify publication and create the release."
+          exit 1
+
+  release:
+    needs: [plan-release, verify-publication]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan-release.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
+            --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object.sha")
+          if [[ -n "$existing" ]]; then
+            test "$existing" = "$GITHUB_SHA"
+            if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then exit 0; fi
+          fi
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$tag" --generate-notes \
+            --notes "Please refer to [CHANGELOG.md](https://github.com/Makay11/SeamlessRPC/blob/main/CHANGELOG.md) for details."
