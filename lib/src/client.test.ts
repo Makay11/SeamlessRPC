@@ -3,7 +3,7 @@ import { beforeEach, describe, it, type Mock, mock } from "node:test"
 
 import type { EventSourceMessage } from "eventsource-parser/stream"
 
-import { rpc, RpcClientError } from "./client.ts"
+import { configureClient, rpc, RpcClientError, withOptions } from "./client.ts"
 
 declare global {
 	var __SEAMLESSRPC_URL: string
@@ -324,4 +324,88 @@ describe("rpc", () => {
 			await assert.rejects(reader.read(), new Error("Something went wrong."))
 		})
 	})
+})
+
+it("applies runtime configuration and per-call options", async (t) => {
+	t.after(() => {
+		configureClient({})
+	})
+	const onResponse = mock.fn()
+	configureClient({
+		url: "/custom",
+		headers: { tenant: "default" },
+		onRequest(init) {
+			init.headers = {
+				...(init.headers as Record<string, string>),
+				authorization: "token",
+			}
+		},
+		onResponse,
+		fetch: async (url, init) => {
+			assert.strictEqual(url, "/custom/user")
+			assert.deepStrictEqual(init?.headers, {
+				"Content-Type": "application/json",
+				tenant: "override",
+				authorization: "token",
+			})
+			return Promise.resolve(Response.json(1))
+		},
+	})
+	assert.strictEqual(
+		await withOptions(rpc("user"), { headers: { tenant: "override" } })(),
+		1,
+	)
+	assert.strictEqual(onResponse.mock.callCount(), 1)
+	assert.throws(
+		() => withOptions(async () => Promise.resolve(1), {}),
+		TypeError,
+	)
+})
+
+it("propagates cancellation and timeouts", async (t) => {
+	t.after(() => {
+		configureClient({})
+	})
+	configureClient({
+		fetch: async (_, init) =>
+			new Promise((_, reject) => {
+				init!.signal!.addEventListener("abort", () => {
+					reject(init!.signal!.reason as Error)
+				})
+			}),
+	})
+	const controller = new AbortController()
+	const call = withOptions(rpc("slow"), { signal: controller.signal })
+	const response = call()
+	await Promise.resolve()
+	controller.abort()
+	await assert.rejects(response, { name: "AbortError" })
+	await assert.rejects(call(), { name: "AbortError" })
+	const timer = setTimeout(() => {
+		controller.abort()
+	}, 1000)
+	t.after(() => {
+		clearTimeout(timer)
+	})
+	await assert.rejects(withOptions(rpc("slow"), { timeoutMs: 1 })(), {
+		name: "TimeoutError",
+	})
+})
+
+it("aborts when a response hook fails", async (t) => {
+	t.after(() => {
+		configureClient({})
+	})
+	let signal: AbortSignal
+	configureClient({
+		fetch: async (_, init) => {
+			signal = init!.signal!
+			return Promise.resolve(Response.json(1))
+		},
+		onResponse() {
+			throw new Error("hook")
+		},
+	})
+	await assert.rejects(rpc("test")(), /hook/)
+	assert(signal!.aborted)
 })

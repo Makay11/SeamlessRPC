@@ -1,5 +1,5 @@
 import { EventSourceParserStream } from "eventsource-parser/stream"
-import type { JsonValue } from "type-fest"
+import type { JsonValue, Promisable } from "type-fest"
 
 import { eventStream } from "./shared/eventStream.ts"
 
@@ -16,20 +16,67 @@ export class RpcClientError extends Error {
 	}
 }
 
-export function rpc(procedureId: string) {
-	return async (...args: Array<JsonValue>) => {
-		const abortController = new AbortController()
+export type CallOptions = {
+	signal?: AbortSignal
+	timeoutMs?: number
+	headers?: Record<string, string>
+}
+export type ClientOptions = Omit<CallOptions, "signal"> & {
+	url?: string
+	fetch?: typeof fetch
+	onRequest?: (init: RequestInit) => Promisable<void>
+	onResponse?: (response: Response) => Promisable<void>
+}
 
-		const response = await fetch(`${__SEAMLESSRPC_URL}/${procedureId}`, {
+let defaults: ClientOptions = {}
+const ids = new WeakMap<object, string>()
+
+export function configureClient(options: ClientOptions) {
+	defaults = { ...options }
+}
+
+export function withOptions<Args extends Array<JsonValue>, Result>(
+	procedure: (...args: Args) => Promise<Result>,
+	options: CallOptions,
+): (...args: Args) => Promise<Result> {
+	const id = ids.get(procedure)
+	if (id === undefined) throw new TypeError("Expected a Vite RPC procedure")
+	return rpc(id, options) as unknown as (...args: Args) => Promise<Result>
+}
+
+export function rpc(procedureId: string, options: CallOptions = {}) {
+	const execute = async (...args: Array<JsonValue>) => {
+		const config = defaults
+		const abortController = new AbortController()
+		const signals = [abortController.signal]
+		if (options.signal != null) signals.push(options.signal)
+		const timeout = options.timeoutMs ?? config.timeoutMs
+		if (timeout !== undefined) signals.push(AbortSignal.timeout(timeout))
+		const signal = AbortSignal.any(signals)
+		signal.throwIfAborted()
+		const init: RequestInit = {
 			method: "POST",
 			credentials: __SEAMLESSRPC_CREDENTIALS,
 			headers: {
+				...config.headers,
+				...options.headers,
 				"Content-Type": "application/json",
 			},
 			body: JSON.stringify(args),
-			signal: abortController.signal,
-		})
-
+			signal,
+		}
+		await config.onRequest?.(init)
+		signal.throwIfAborted()
+		const response = await (config.fetch ?? fetch)(
+			`${config.url ?? __SEAMLESSRPC_URL}/${procedureId}`,
+			init,
+		)
+		try {
+			await config.onResponse?.(response)
+		} catch (error) {
+			abortController.abort()
+			throw error
+		}
 		if (!response.ok) {
 			throw new RpcClientError(response)
 		}
@@ -88,4 +135,6 @@ export function rpc(procedureId: string) {
 
 		return response.json() as Promise<JsonValue>
 	}
+	ids.set(execute, procedureId)
+	return execute
 }
