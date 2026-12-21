@@ -1,4 +1,4 @@
-import type { JsonValue, Promisable } from "type-fest"
+import type { JsonValue } from "type-fest"
 import { computed, onBeforeUnmount, shallowRef } from "vue"
 
 import { isRpcClient, withOptions } from "./client.ts"
@@ -10,7 +10,7 @@ export type Source<TArgs extends Args, TData extends Data> = (
 	...args: TArgs
 ) => Promise<ReadableStream<TData>>
 
-export type OnData<TData extends Data> = (data: TData) => Promisable<void>
+export type OnData<TData extends Data> = (data: TData) => unknown
 export type OnClose = () => void
 export type OnError = (error: unknown) => void
 

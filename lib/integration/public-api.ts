@@ -45,6 +45,11 @@ export function checkCalls() {
 	void call("42")
 	// @ts-expect-error Non-JSON outputs are unsupported.
 	procedure(() => new Date())
+	const messages: Array<string> = []
+	useSubscription({
+		source: watch,
+		onData: (message) => messages.push(message),
+	})
 	const subscription = useSubscription({
 		source: watch,
 		onData(message) {
