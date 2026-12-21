@@ -48,27 +48,14 @@ Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
 
 ## 🔧 Installation and setup
 
-SeamlessRPC requires Node.js 26 or newer.
+Use Node.js 26 or newer and Vite 8. The Hono adapter requires Hono 5.
 
-1. Install a single package:
-
-   ```sh
-   npm i seamlessrpc
-   ```
+1. Install the library and dependencies for this Hono and Zod example.
 
    ```sh
-   yarn add seamlessrpc
+   pnpm add seamlessrpc hono@5 @hono/node-server zod
+   pnpm add -D vite@8 tsx
    ```
-
-   ```sh
-   pnpm add seamlessrpc
-   ```
-
-   ```sh
-   bun add seamlessrpc
-   ```
-
-   Everything is included out-of-the-box!
 
 2. Set up the Vite plugin:
 
@@ -124,9 +111,9 @@ SeamlessRPC requires Node.js 26 or newer.
    )
    ```
 
-   You can run the above file with `npx tsx src/server.ts`.
+   You can run the above file with `pnpm exec tsx src/server.ts`.
 
-   You can also run `npx tsx watch src/server.ts` to auto-reload during development.
+   You can also run `pnpm exec tsx watch src/server.ts` to auto-reload during development.
 
 ## 🚀 Usage
 
@@ -504,6 +491,15 @@ In your client code you can just read the [ReadableStream](https://developer.moz
 
 Take a look at [sandbox/src/components/OnlineChat.vue](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/components/OnlineChat.vue) and [sandbox/src/components/OnlineChat.server.ts](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/components/OnlineChat.server.ts) for a more advanced example.
 
+## Security and deployment
+
+- Treat every discovered export as a public endpoint. Restrict `files.include` to intended paths and keep secrets and helper modules outside them. Inspect the built browser bundle for server imports. Both readable and hashed procedure IDs work on the server. Anyone can call an endpoint without your UI.
+- Authenticate the request and verify access to the specific resource on every read, write, and subscription. Derive identity from a verified session or token. Keep user-specific values in request state. Recheck permissions or end long-lived streams when access expires.
+- Use HTTPS and short-lived credentials. For cookie sessions, use `Secure`, `HttpOnly`, and an appropriate `SameSite` policy. Check the browser origin against an explicit allowlist and validate CSRF tokens on state-changing requests. Configure credentialed CORS only for trusted origins. Require JSON even when using a custom adapter.
+- Set body size limits before framework parsing and bound schema lengths, array sizes, and nesting. Apply per-user and per-IP rate limits, cap concurrent streams, and set idle deadlines. The event queue limit counts events. Enforce byte limits separately.
+- Only put public information in `RpcError`, validation messages, and details. Redact secrets and personal data in diagnostic logs. Disable route logging with `files.logProcedures: false` if paths are sensitive.
+- Forward disconnects to the request signal, cancel the response body when a connection closes, and release subscription resources in cleanup callbacks. Test this through the production proxy with SSE buffering disabled.
+
 ## 🔌 Adapters
 
 ### Elysia
@@ -524,9 +520,7 @@ The adapter accepts `files`, `onRequest`, `onDiagnostic`, and `onError` options 
 
 ### <img src="icons/logos--hono.svg" alt="" height="18"> Hono
 
-Send POST requests with `Content-Type: application/json`. Parameters such as `charset=utf-8` are accepted. Missing or unsupported media types return HTTP 415. During streaming, Hono sends the message of an explicit `RpcError` to the client and replaces unexpected errors with a generic message.
-
-Authorize each procedure independently of its readable or hashed ID. For cookie-based authentication, enforce trusted origins and CSRF protection. Configure request size limits and rate limits in your application or proxy.
+Send POST requests with `Content-Type: application/json`. Parameters such as `charset=utf-8` are accepted. Missing or unsupported media types return HTTP 415. During streaming, Hono sends errors in the same JSON format as Elysia.
 
 The Hono adapter allows you to use SeamlessRPC with a [Hono](https://honojs.dev) back-end.
 
@@ -663,7 +657,7 @@ For development, use Node.js 26 or newer and pnpm 12. Node.js 26 no longer
 bundles Corepack, so install pnpm separately using the [pnpm installation
 instructions](https://pnpm.io/installation). Run `pnpm install` in both the
 `lib` and `sandbox` directories, then run `pnpm validate` in `lib` to check
-the library.
+the library. Run `pnpm build` in `lib` to compile the package, validate it, and exercise both adapters over loopback HTTP. After compiling, use `pnpm integration` to rerun those tests.
 
 ## 📄 License
 
