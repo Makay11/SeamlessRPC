@@ -644,10 +644,12 @@ Check the [Errors section](#-errors) above for more information regarding the de
 
 ### <img src="icons/logos--vue.svg" alt="" height="18"> Vue
 
+Pass a generated procedure directly as `source` to abort pending network requests on unmount or unsubscribe. For custom sources, the helper cancels the stream as soon as the source resolves.
+
 SeamlessRPC includes a `useSubscription` helper function that makes it easier to handle subscriptions in [Vue](https://vuejs.org) applications. The function takes an object with the following properties:
 
 - `source`: an async function that resolves with a [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream)
-- `onData`: a callback function that will be called whenever new data is received
+- `onData` runs sequentially for each message. A rejected promise cancels the subscription and calls `onError`.
 - `onClose`: an optional callback function that will be called when the subscription is closed
 - `onError`: an optional callback function that will be called if the subscription is closed with an error
 
