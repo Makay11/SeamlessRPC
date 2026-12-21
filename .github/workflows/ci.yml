@@ -17,14 +17,12 @@ jobs:
           node-version: 26
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: lib/package.json
+          package_json_file: ./package.json
           cache: true
-          cache_dependency_path: |
-            lib/pnpm-lock.yaml
-            sandbox/pnpm-lock.yaml
-      - name: Install library dependencies
+          cache_dependency_path: pnpm-lock.yaml
+      - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
-        working-directory: lib
+      - run: pnpm format:check
       - name: Build and validate library
         run: pnpm build
         working-directory: lib
@@ -40,9 +38,6 @@ jobs:
       - name: Test production bundles in Chrome
         working-directory: lib
         run: CHROME_PATH="$(command -v google-chrome)" pnpm browser
-      - name: Install sandbox dependencies
-        run: pnpm install --frozen-lockfile
-        working-directory: sandbox
       - name: Check sandbox types
         run: pnpm type-check
         working-directory: sandbox
@@ -67,7 +62,7 @@ jobs:
           node-version: 26
       - uses: pnpm/action-setup@v6
         with:
-          package_json_file: lib/package.json
+          package_json_file: ./package.json
       - run: pnpm install --frozen-lockfile
       - if: matrix.peers == 'minimum'
         run: pnpm add -D -E hono@5.0.0 elysia@1.4.0 vue@3.5.17 vite@8.0.0

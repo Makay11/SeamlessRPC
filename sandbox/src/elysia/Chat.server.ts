@@ -9,7 +9,7 @@ import {
 	UserSchema,
 	useUser,
 	useUserOrThrow,
-} from "./auth"
+} from "./auth.ts"
 
 export const getUser = query(async () => {
 	return useUser()
