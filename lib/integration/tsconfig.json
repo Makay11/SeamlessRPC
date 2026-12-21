@@ -2,6 +2,7 @@
 	"compilerOptions": {
 		"target": "ESNext",
 		"module": "NodeNext",
+		"types": ["node"],
 		"allowJs": true,
 		"noEmit": true
 	},
