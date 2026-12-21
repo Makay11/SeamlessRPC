@@ -4,7 +4,8 @@
 
 ### 💥 Breaking Changes
 
-- Require the application/json media type for Hono RPC requests
+- Require Hono 5 for the Hono adapter
+- Require application/json on both adapters and return structured HTTP and SSE errors
 - Limit eventStream and browser subscription queues to 1,024 unread events by default
 - Require Node.js 26 or newer
 - Require Vite 8 for the Vite plugin
@@ -14,9 +15,10 @@
 
 ### 🚀 Features
 
+- Add runtime client configuration, per-call timeouts and cancellation, and request signals
+- Compose procedure guards with createProcedure and report private failures with onDiagnostic
 - Add an Elysia adapter with request context and SSE support
 - Accept async iterables from procedures as SSE streams
-- Require Hono 5 for the Hono adapter
 - Allow `ok()` as shorthand for `ok(null)`
 - Add Standard Schema validation with support for parsed output and asynchronous schemas
 - Add a procedure wrapper that validates arguments using one schema or an array of schemas before invoking the handler

@@ -13,6 +13,10 @@ Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
 [✨ Features](#-features)
 [🔧 Installation and setup](#-installation-and-setup)
 [🚀 Usage](#-usage)
+[Migrating to v2](#migrating-from-v1-to-v2)
+[Security](#security-and-deployment)
+[Client settings](#runtime-client-settings)
+[Middleware](#procedure-middleware)
 
 [📝 Input validation](#-input-validation)
 [🚨 Errors](#-errors)
@@ -114,6 +118,36 @@ Use Node.js 26 or newer and Vite 8. The Hono adapter requires Hono 5.
    You can run the above file with `pnpm exec tsx src/server.ts`.
 
    You can also run `pnpm exec tsx watch src/server.ts` to auto-reload during development.
+
+## Migrating from v1 to v2
+
+1. Upgrade to Node.js 26+, Vite 8, and SeamlessRPC 2. Hono users must upgrade to Hono 5. Install your schema provider directly. The `seamlessrpc/zod` entry point and `zv` helper have been removed.
+2. Convert plain exported functions in matched server files into named procedure declarations. Move other runtime exports to separate modules. Use a single schema for one argument or an ordered tuple for multiple arguments. Keep the existing file paths and export names so browser imports stay the same.
+
+   Before upgrading, a v1 server file might contain this function.
+
+   ```ts
+   import { z, zv } from "seamlessrpc/zod"
+
+   export async function greet(name: string) {
+     zv(name, z.string().min(1))
+     return `Hello ${name}`
+   }
+   ```
+
+   The v2 equivalent validates the input before invoking the handler.
+
+   ```ts
+   import { procedure } from "seamlessrpc/server"
+   import { z } from "zod"
+
+   export const greet = procedure(z.string().min(1), (name) => `Hello ${name}`)
+   ```
+
+3. Use `procedure(() => ...)` for zero arguments. Extra or missing arguments now fail validation. For checks outside procedures use `await validate(value, schema)` and consume the parsed value. Convert dates and other rich values to JSON-compatible data before returning them, including in `Result` values and streams.
+4. Update custom HTTP callers to POST a JSON array with `Content-Type: application/json`. Replace assumptions about string errors with checks on `RpcClientError.problem?.code`. Validation data moves to `problem.details`. Migrate logging-only error handlers to `onDiagnostic`.
+5. Check slow consumers against the new 1,024-event queue limit. Release subscriptions on cancellation. Review the procedure list at startup and configure `files.logProcedures` if needed.
+6. Rebuild and deploy client and server together. Smoke-test authentication, invalid arguments, and subscription cleanup before switching traffic.
 
 ## 🚀 Usage
 
