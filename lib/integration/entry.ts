@@ -1,4 +1,4 @@
-export * from "./fixtures/example.server.js"
+export * from "./fixtures/example.server.ts"
 export {
 	configureClient,
 	RpcClientError,

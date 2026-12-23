@@ -6,8 +6,8 @@ import {
 } from "seamlessrpc/server"
 import { z } from "zod"
 
-import { protectedQuery } from "./guards.js"
-import { lifecycle } from "./lifecycle.js"
+import { protectedQuery } from "./guards.ts"
+import { lifecycle } from "./lifecycle.ts"
 
 export const echo = query(z.string(), (value) => value)
 export const restricted = protectedQuery(() => "private value")

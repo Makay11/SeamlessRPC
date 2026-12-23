@@ -1,13 +1,18 @@
 import assert from "node:assert/strict"
 import { getEventListeners, once, setMaxListeners } from "node:events"
+import type { TestContext } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
-import { lifecycle } from "./fixtures/lifecycle.js"
+
+import type * as entry from "./entry.ts"
+import { lifecycle } from "./fixtures/lifecycle.ts"
+
+type Client = typeof entry
 
 const concurrency = 32
 const rounds = 4
 const events = 128
 
-async function batch(client) {
+async function batch(client: Client) {
 	let cleaned = 0
 	const count = () => cleaned++
 	lifecycle.on("cleanup", count)
@@ -41,7 +46,7 @@ async function batch(client) {
 	}
 }
 
-export async function stress(t, client) {
+export async function stress(t: TestContext, client: Client) {
 	const target = globalThis.window
 	setMaxListeners(concurrency + 1, target)
 	// Each live browser subscription installs one unload listener.
@@ -49,6 +54,7 @@ export async function stress(t, client) {
 	for (let i = 0; i < rounds; i++) {
 		await batch(client)
 		assert.equal(getEventListeners(target, "beforeunload").length, 0)
+		assert(globalThis.gc !== undefined)
 		globalThis.gc()
 		heap.push(process.memoryUsage().heapUsed)
 	}
@@ -59,7 +65,9 @@ export async function stress(t, client) {
 	const overflow = await client.burst(1025)
 	await assert.rejects(
 		overflow.getReader().read(),
-		(error) => error.problem?.code === "INTERNAL",
+		(error) =>
+			error instanceof client.RpcClientError
+			&& error.problem?.code === "INTERNAL",
 	)
 	await cleaned
 }

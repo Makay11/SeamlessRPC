@@ -1,40 +1,52 @@
 import assert from "node:assert/strict"
 import { once } from "node:events"
-import { chromium } from "playwright-core"
-import { lifecycle } from "./fixtures/lifecycle.js"
+import type { TestContext } from "node:test"
 
-export async function browserChecks(t, url, path) {
+import { chromium } from "playwright-core"
+
+import type * as entry from "./entry.ts"
+import { lifecycle } from "./fixtures/lifecycle.ts"
+
+type Client = typeof entry
+
+export async function browserChecks(t: TestContext, url: string, path: string) {
 	const browser = await chromium.launch({
 		executablePath: process.env.CHROME_PATH ?? "/usr/bin/chromium",
 	})
-	t.after(() => browser.close())
+	t.after(async () => browser.close())
 	const page = await browser.newPage()
-	const errors = []
+	const errors: Array<Error> = []
 	page.on("pageerror", (error) => errors.push(error))
-	const origin = new URL(url).origin
-	await page.route(origin + "/", (route) =>
+	const { origin } = new URL(url)
+	await page.route(`${origin}/`, async (route) =>
 		route.fulfill({
 			contentType: "text/html",
 			body: "<!doctype html><title>SeamlessRPC</title>",
 		}),
 	)
-	await page.route(origin + "/client.mjs", (route) =>
+	await page.route(`${origin}/client.mjs`, async (route) =>
 		route.fulfill({ path, contentType: "text/javascript" }),
 	)
 	await page.goto(origin)
 	const cleanup = once(lifecycle, "cleanup")
 	const result = await page.evaluate(async () => {
-		const client = await import(new URL("/client.mjs", location.href).href)
+		const client = (await import(
+			new URL("/client.mjs", location.href).href
+		)) as Client
 		const echo = await client.echo("real browser")
 		let code
 		try {
 			await client.restricted()
 		} catch (error) {
 			if (!(error instanceof client.RpcClientError)) throw error
-			code = error.problem.code
+			code = error.problem?.code
 		}
-		await client.failure().catch((error) => {
-			if (error.problem?.code !== "INTERNAL") throw error
+		await client.failure().catch((error: unknown) => {
+			if (
+				!(error instanceof client.RpcClientError)
+				|| error.problem?.code !== "INTERNAL"
+			)
+				throw error
 		})
 		const values = []
 		for await (const value of await client.numbers()) values.push(value)
@@ -49,6 +61,7 @@ export async function browserChecks(t, url, path) {
 		try {
 			await reader.read()
 		} catch (error) {
+			if (!(error instanceof Error)) throw error
 			reason = error.name
 		}
 		return { echo, code, values, first, reason }

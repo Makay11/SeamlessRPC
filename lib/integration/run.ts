@@ -1,37 +1,55 @@
 import assert from "node:assert/strict"
 import { once } from "node:events"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
-import { createServer } from "node:http"
+import {
+	createServer,
+	type IncomingMessage,
+	type ServerResponse,
+} from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Readable } from "node:stream"
+import type { ReadableStream as NodeReadableStream } from "node:stream/web"
 import { it } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
 import { pathToFileURL } from "node:url"
+
 import { Elysia } from "elysia"
 import { Hono } from "hono"
 import { createRpc as elysiaRpc } from "seamlessrpc/elysia"
 import { createRpc as honoRpc } from "seamlessrpc/hono"
 import { rpc } from "seamlessrpc/vite"
 import { build } from "vite"
-import { lifecycle } from "./fixtures/lifecycle.js"
 
-async function serve(req, res, dispatch) {
+import type * as entry from "./entry.ts"
+import { lifecycle } from "./fixtures/lifecycle.ts"
+
+type Client = typeof entry
+
+async function serve(
+	req: IncomingMessage,
+	res: ServerResponse,
+	dispatch: (request: Request) => Response | Promise<Response>,
+) {
 	const signal = new AbortController()
-	res.on("close", () => signal.abort())
+	res.on("close", () => {
+		signal.abort()
+	})
 	const chunks = []
 	for await (const chunk of req) chunks.push(chunk)
 	const response = await dispatch(
-		new Request("http://localhost" + req.url, {
+		new Request(`http://localhost${req.url ?? "/"}`, {
 			method: req.method,
-			headers: req.headers,
+			headers: Object.entries(req.headersDistinct).flatMap(([key, values]) =>
+				(values ?? []).map((value): [string, string] => [key, value]),
+			),
 			body: Buffer.concat(chunks),
 			signal: signal.signal,
 		}),
 	)
 	res.writeHead(response.status, Object.fromEntries(response.headers))
-	if (!response.body) return res.end()
-	const body = Readable.fromWeb(response.body)
+	if (response.body === null) return res.end()
+	const body = Readable.fromWeb(response.body as NodeReadableStream<Uint8Array>)
 	res.on("close", () => body.destroy())
 	body.on("error", (error) => res.destroy(error))
 	body.pipe(res)
@@ -39,33 +57,37 @@ async function serve(req, res, dispatch) {
 
 for (const framework of ["hono", "elysia"]) {
 	it(
-		framework + " serves a production Vite client over HTTP",
+		`${framework} serves a production Vite client over HTTP`,
 		{ timeout: 30000 },
 		async (t) => {
 			const root = import.meta.dirname
-			const diagnostics = []
+			const diagnostics: Array<unknown> = []
 			const options = {
 				files: { rootDir: join(root, "fixtures"), logProcedures: false },
-				onDiagnostic: (error) => diagnostics.push(error),
+				onDiagnostic: (error: unknown) => diagnostics.push(error),
 			}
-			const methods = new Map()
+			const methods = new Map<string | undefined, string | undefined>()
 			const useQueryMethod = !process.argv.includes("--post")
-			let app
+			let app: { fetch: (request: Request) => Response | Promise<Response> }
 			if (framework === "hono") {
 				const handler = await honoRpc(options)
-				app = new Hono().on(["QUERY", "POST"], "/rpc/:id{.+}", (ctx) =>
+				app = new Hono().on(["QUERY", "POST"], "/rpc/:id{.+}", async (ctx) =>
 					handler(ctx, ctx.req.param("id")),
 				)
 			} else {
 				const handler = await elysiaRpc(options)
-				app = new Elysia()
+				const elysia = new Elysia()
+				app = elysia
 				for (const method of ["QUERY", "POST"])
-					app.route(method, "/rpc/*", (ctx) => handler(ctx, ctx.params["*"]))
+					elysia.route(method, "/rpc/*", async (ctx) =>
+						handler(ctx, ctx.params["*"]),
+					)
 			}
 			const server = createServer((req, res) => {
-				methods.set(req.url.split("/").at(-1), req.method)
-				serve(req, res, (request) => app.fetch(request)).catch((err) =>
-					res.destroy(err),
+				methods.set(req.url?.split("/").at(-1), req.method)
+				serve(req, res, async (request) => app.fetch(request)).catch(
+					(err: unknown) =>
+						res.destroy(err instanceof Error ? err : new Error(String(err))),
 				)
 			})
 			server.listen(0, "127.0.0.1")
@@ -74,9 +96,11 @@ for (const framework of ["hono", "elysia"]) {
 				server.close()
 				server.closeAllConnections()
 			})
-			const url = "http://127.0.0.1:" + server.address().port + "/rpc"
+			const address = server.address()
+			assert(address !== null && typeof address !== "string")
+			const url = `http://127.0.0.1:${String(address.port)}/rpc`
 			const outDir = await mkdtemp(join(tmpdir(), "seamlessrpc-"))
-			t.after(() => rm(outDir, { recursive: true }))
+			t.after(async () => rm(outDir, { recursive: true }))
 			await build({
 				root,
 				configFile: false,
@@ -88,20 +112,23 @@ for (const framework of ["hono", "elysia"]) {
 					outDir,
 					emptyOutDir: true,
 					lib: {
-						entry: join(root, "entry.js"),
+						entry: join(root, "entry.ts"),
 						formats: ["es"],
 						fileName: () => "client.mjs",
 					},
 				},
 			})
-			const forged = await fetch(url + "/example.server/failure", {
+			const forged = await fetch(`${url}/example.server/failure`, {
 				method: "QUERY",
 				headers: { "Content-Type": "application/json" },
 				body: "[]",
 			})
 			assert.equal(forged.status, 405)
 			assert.equal(forged.headers.get("Allow"), "POST")
-			assert.equal((await forged.json()).code, "INVALID_REQUEST")
+			assert.equal(
+				((await forged.json()) as { code: string }).code,
+				"INVALID_REQUEST",
+			)
 			assert.equal(diagnostics.length, 0)
 			methods.clear()
 			t.after(() => {
@@ -118,30 +145,38 @@ for (const framework of ["hono", "elysia"]) {
 				/private diagnostic|private value|example\.server\/echo/,
 			)
 			if (process.argv.includes("--browser")) {
-				const { browserChecks } = await import("./browser.mjs")
+				const { browserChecks } = await import("./browser.ts")
 				return browserChecks(t, url, path)
 			}
-			const client = await import(pathToFileURL(path).href)
+			const client = (await import(pathToFileURL(path).href)) as Client
 			assert.equal(await client.echo("hello"), "hello")
 			for (const [call, code, status] of [
-				[() => client.echo(1), "VALIDATION", 400],
+				[
+					// @ts-expect-error Exercise runtime input validation.
+					async () => client.echo(1),
+					"VALIDATION",
+					400,
+				],
 				[client.restricted, "UNAUTHORIZED", 401],
 				[client.failure, "INTERNAL", 500],
-			]) {
+			] as const) {
 				await assert.rejects(
 					call(),
 					(error) =>
 						error instanceof client.RpcClientError
 						&& error.response.status === status
-						&& error.problem.code === code
+						&& error.problem?.code === code
 						&& !error.message.includes("private"),
 				)
 			}
+			assert(diagnostics[0] instanceof Error)
 			assert.equal(diagnostics[0].message, "private diagnostic")
-			globalThis.window = new EventTarget()
-			t.after(() => delete globalThis.window)
+			Object.assign(globalThis, { window: new EventTarget() })
+			t.after(() => {
+				Reflect.deleteProperty(globalThis, "window")
+			})
 			if (process.argv.includes("--stress")) {
-				const { stress } = await import("./stress.mjs")
+				const { stress } = await import("./stress.ts")
 				return stress(t, client)
 			}
 			const slow = (await client.numbers()).getReader()
@@ -156,7 +191,7 @@ for (const framework of ["hono", "elysia"]) {
 				broken.read(),
 				(error) =>
 					error instanceof client.RpcClientError
-					&& error.problem.code === "INTERNAL"
+					&& error.problem?.code === "INTERNAL"
 					&& !error.message.includes("private"),
 			)
 			for (const disconnect of ["cancel", "abort"]) {

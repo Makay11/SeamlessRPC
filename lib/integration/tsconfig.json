@@ -3,9 +3,11 @@
 		"target": "ESNext",
 		"module": "NodeNext",
 		"types": ["node"],
-		"allowJs": true,
+		"allowImportingTsExtensions": true,
+		"erasableSyntaxOnly": true,
 		"strict": true,
-		"noEmit": true
+		"noEmit": true,
+		"skipLibCheck": true
 	},
-	"include": ["**/*.js", "public-api.ts"]
+	"include": ["**/*.ts"]
 }

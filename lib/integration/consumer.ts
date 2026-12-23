@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process"
 import {
 	copyFile,
 	mkdtemp,
-	readFile,
 	readdir,
+	readFile,
 	rm,
 	writeFile,
 } from "node:fs/promises"
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 const dir = await mkdtemp(join(tmpdir(), "seamlessrpc-consumer-"))
-function pnpm(cwd, ...args) {
+function pnpm(cwd: string, ...args: Array<string>) {
 	execFileSync("pnpm", args, {
 		cwd,
 		stdio: "inherit",
@@ -21,7 +21,9 @@ function pnpm(cwd, ...args) {
 try {
 	pnpm(process.cwd(), "pack", "--pack-destination", dir)
 	const [tarball] = await readdir(dir)
-	const dependencies = { seamlessrpc: "file:" + tarball }
+	const dependencies: Record<string, string> = {
+		seamlessrpc: `file:${tarball}`,
+	}
 	for (const name of [
 		"typescript",
 		"@types/node",
@@ -33,9 +35,9 @@ try {
 	]) {
 		const pkg = JSON.parse(
 			await readFile(join("node_modules", name, "package.json"), "utf8"),
-		)
+		) as { name: string; version: string }
 		dependencies[name] =
-			pkg.name === name ? pkg.version : "npm:" + pkg.name + "@" + pkg.version
+			pkg.name === name ? pkg.version : `npm:${pkg.name}@${pkg.version}`
 	}
 	await writeFile(
 		join(dir, "package.json"),
@@ -46,17 +48,19 @@ try {
 			dependencies,
 		}),
 	)
-	for (const file of ["public-api.ts", "tsconfig.json"])
+	for (const file of ["public-api.ts", "tsconfig.json", "tsconfig.api.json"])
 		await copyFile(join(import.meta.dirname, file), join(dir, file))
 	pnpm(dir, "install", "--ignore-scripts")
-	pnpm(dir, "exec", "tsc", "-p", "tsconfig.json")
-	const { exports } = JSON.parse(await readFile("package.json", "utf8"))
+	pnpm(dir, "exec", "tsc", "-p", "tsconfig.api.json")
+	const { exports } = JSON.parse(await readFile("package.json", "utf8")) as {
+		exports: Record<string, unknown>
+	}
 	await writeFile(
 		join(dir, "check.mjs"),
 		Object.keys(exports)
 			.map(
 				(key) =>
-					"await import(" + JSON.stringify("seamlessrpc" + key.slice(1)) + ")",
+					`await import(${JSON.stringify(`seamlessrpc${key.slice(1)}`)})`,
 			)
 			.join("\n"),
 	)

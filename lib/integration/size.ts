@@ -1,14 +1,15 @@
 import assert from "node:assert/strict"
 import { resolve } from "node:path"
 import { brotliCompressSync, gzipSync } from "node:zlib"
+
 import { build } from "vite"
 
 // Use a single generated stub to measure the browser's incremental cost.
 const query = process.env.USE_QUERY === "1"
 const root = resolve(process.argv[2] ?? ".")
-for (const configured of process.argv[2] ? [false] : [false, true]) {
+for (const configured of process.argv.length > 2 ? [false] : [false, true]) {
 	for (const streaming of [false, true]) {
-		const { output } = await build({
+		const result = await build({
 			root,
 			configFile: false,
 			logLevel: "error",
@@ -44,8 +45,14 @@ for (const configured of process.argv[2] ? [false] : [false, true]) {
 				rolldownOptions: { input: "virtual:entry" },
 			},
 		})
-		const bytes = Buffer.from(output.map((chunk) => chunk.code).join(""))
+		assert("output" in result)
+		const bytes = Buffer.from(
+			result.output
+				.map((chunk) => (chunk.type === "chunk" ? chunk.code : ""))
+				.join(""),
+		)
 		const gzip = gzipSync(bytes, { level: 9 }).length
+		// eslint-disable-next-line no-console -- Report bundle measurements.
 		console.log({
 			query,
 			configured,
@@ -59,7 +66,7 @@ for (const configured of process.argv[2] ? [false] : [false, true]) {
 		const budget = streaming ? 3300 : 950
 		assert(
 			gzip <= budget,
-			`Gzip bundle of ${gzip} bytes exceeds ${budget} bytes (streaming ${streaming})`,
+			`Gzip bundle of ${String(gzip)} bytes exceeds ${String(budget)} bytes (streaming ${String(streaming)})`,
 		)
 	}
 }
