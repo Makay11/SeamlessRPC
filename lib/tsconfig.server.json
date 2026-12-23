@@ -1,0 +1,11 @@
+{
+	"extends": ["@tsconfig/bases/node26", "./tsconfig.base.json"],
+
+	"files": [
+		"src/server.ts",
+		"src/elysia.ts",
+		"src/hono.ts",
+		"src/vite.ts",
+		"src/result.ts"
+	]
+}

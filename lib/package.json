@@ -54,7 +54,7 @@
 	"scripts": {
 		"dev": "tsc -p tsconfig.lib.json --watch",
 		"validate": "pnpm type-check && pnpm lint && pnpm test && knip --directory .. && pnpm format:check",
-		"type-check": "tsc -p tsconfig.client.json && tsc -p tsconfig.test.json && tsc -p tsconfig.config.json",
+		"type-check": "tsc -p tsconfig.client.json && tsc -p tsconfig.server.json && tsc -p tsconfig.test.json && tsc -p tsconfig.config.json",
 		"type-check:watch": "tsc -p tsconfig.test.json --watch",
 		"lint": "eslint --max-warnings=0",
 		"lint:fix": "pnpm lint --fix",

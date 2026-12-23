@@ -11,7 +11,7 @@ import { getHashedProcedureId, getProcedureId } from "./shared/procedureId.ts"
 
 export type Options = {
 	url?: string | undefined
-	credentials?: RequestCredentials | undefined
+	credentials?: RequestInit["credentials"] | undefined
 	useQueryMethod?: boolean | undefined
 	streaming?: boolean | undefined
 	rootDir?: string | undefined
