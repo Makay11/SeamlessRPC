@@ -4,7 +4,7 @@
 	"scripts": {
 		"dev": "pnpm --filter sandbox run \"/^dev(:server)?$/\"",
 		"build": "pnpm -r run build",
-		"validate": "pnpm -r run validate",
+		"validate": "pnpm -r run validate && pnpm format:check",
 		"format": "prettier --write .",
 		"format:check": "prettier --check ."
 	},

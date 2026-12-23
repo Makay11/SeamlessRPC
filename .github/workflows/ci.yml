@@ -27,7 +27,8 @@ jobs:
           cache_dependency_path: pnpm-lock.yaml
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
-      - run: pnpm format:check
+      - name: Check root formatting
+        run: pnpm format:check
       - name: Build and validate library
         run: pnpm build
         working-directory: lib
@@ -43,8 +44,8 @@ jobs:
       - name: Test production bundles in Chrome
         working-directory: lib
         run: CHROME_PATH="$(command -v google-chrome)" pnpm browser
-      - name: Check sandbox types
-        run: pnpm type-check
+      - name: Validate sandbox
+        run: pnpm validate
         working-directory: sandbox
       - name: Build sandbox
         run: pnpm build
