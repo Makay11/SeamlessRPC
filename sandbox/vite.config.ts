@@ -13,7 +13,9 @@ export default defineConfig({
 		rpc({
 			url: "http://localhost:3000/rpc",
 			credentials: "include",
-			sse: true,
+			streaming: true,
+			useQueryMethod: true,
+			hashPaths: false,
 		}),
 
 		Inspect(),

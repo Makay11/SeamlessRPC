@@ -22,3 +22,9 @@ describe("getHashedProcedureId", () => {
 		)
 	})
 })
+
+it("uses identical IDs for Windows and POSIX separators", () => {
+	for (const id of [getProcedureId, getHashedProcedureId]) {
+		assert.strictEqual(id("foo\\bar.ts", "baz"), id("foo/bar.ts", "baz"))
+	}
+})

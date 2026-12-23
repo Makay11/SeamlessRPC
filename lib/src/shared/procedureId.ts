@@ -1,13 +1,17 @@
 import { shortHash } from "./shortHash.ts"
 import { stripFileExtension } from "./stripFileExtension.ts"
 
+function procedurePath(path: string) {
+	return stripFileExtension(path.replace(/\\/g, "/"))
+}
+
 export function getProcedureId(relativeFilePath: string, exportName: string) {
-	return `${stripFileExtension(relativeFilePath)}/${exportName}`
+	return `${procedurePath(relativeFilePath)}/${exportName}`
 }
 
 export function getHashedProcedureId(
 	relativeFilePath: string,
 	exportName: string,
 ) {
-	return `${shortHash(stripFileExtension(relativeFilePath))}/${exportName}`
+	return `${shortHash(procedurePath(relativeFilePath))}/${exportName}`
 }

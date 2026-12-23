@@ -4,30 +4,36 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "vite",
+		"dev": "pnpm run \"/^dev:(client|server)$/\"",
+		"dev:client": "vite",
+		"dev:server": "node --watch src/server.ts",
 		"build": "vite build",
+		"type-check": "vue-tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json",
 		"preview": "vite preview",
-		"dev:server": "tsx watch src/server.ts"
+		"validate": "pnpm type-check && pnpm format:check",
+		"format": "prettier --write .",
+		"format:check": "prettier --check ."
 	},
 	"dependencies": {
-		"@hono/node-server": "^1.16.0",
-		"@vueuse/core": "^13.5.0",
-		"hono": "^4.8.5",
-		"seamlessrpc": "link:../lib",
-		"tsx": "^4.20.3",
-		"vue": "^3.5.17",
-		"zod": "^4.0.5"
+		"@hono/node-server": "catalog:",
+		"@vueuse/core": "catalog:",
+		"elysia": "catalog:",
+		"hono": "catalog:",
+		"seamlessrpc": "workspace:*",
+		"vue": "catalog:",
+		"zod": "catalog:"
 	},
 	"devDependencies": {
-		"@tsconfig/node22": "^22.0.2",
-		"@tsconfig/strictest": "^2.0.5",
-		"@types/node": "^22.16.4",
-		"@vitejs/plugin-vue": "^6.0.0",
-		"@vue/tsconfig": "^0.7.0",
-		"typescript": "~5.8.3",
-		"vite": "^7.0.5",
-		"vite-plugin-inspect": "^11.3.0",
-		"vue-tsc": "^3.0.2"
+		"@tsconfig/bases": "catalog:",
+		"@types/node": "catalog:",
+		"@typescript/native": "catalog:",
+		"@vitejs/plugin-vue": "catalog:",
+		"@vue/tsconfig": "catalog:",
+		"prettier": "catalog:",
+		"typescript": "catalog:",
+		"vite": "catalog:",
+		"vite-plugin-inspect": "catalog:",
+		"vue-tsc": "catalog:"
 	},
-	"packageManager": "pnpm@10.13.1+sha512.37ebf1a5c7a30d5fabe0c5df44ee8da4c965ca0c5af3dbab28c3a1681b70a256218d05c81c9c0dcf767ef6b8551eb5b960042b9ed4300c59242336377e01cfad"
+	"packageManager": "pnpm@12.30.1+sha512.d097715d3b7b03933428fe0674dbcebd8feba73d08a05d9e0280138846b4aefecf56d8bf809fca0cd7e7362f28e16cb5fdd5fcd9effd5b44269da9895d4ac7a9"
 }

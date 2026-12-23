@@ -1,0 +1,14 @@
+{
+	"nodeOptions": {
+		"disable-warning": ["ExperimentalWarning"]
+	},
+	"test": {
+		"experimental-test-module-mocks": true,
+		"test-coverage-include": ["src/**/*.ts"],
+		"test-coverage-exclude": ["src/**/*.test.ts"],
+		"test-coverage-include-all": true,
+		"test-coverage-lines": 100,
+		"test-coverage-branches": 100,
+		"test-coverage-functions": 100
+	}
+}

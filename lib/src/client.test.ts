@@ -1,14 +1,19 @@
 import assert from "node:assert"
 import { beforeEach, describe, it, type Mock, mock } from "node:test"
 
-import type { EventSourceMessage } from "eventsource-parser/stream"
-
-import { rpc, RpcClientError } from "./client.ts"
+import {
+	configureClient,
+	isRpcClient,
+	rpc,
+	RpcClientError,
+	withOptions,
+} from "./client.ts"
 
 declare global {
 	var __SEAMLESSRPC_URL: string
 	var __SEAMLESSRPC_CREDENTIALS: RequestCredentials
-	var __SEAMLESSRPC_SSE: boolean
+	var __SEAMLESSRPC_QUERY: boolean
+	var __SEAMLESSRPC_STREAMING: boolean
 
 	var window: Window & typeof globalThis
 }
@@ -45,25 +50,63 @@ describe("rpc", () => {
 	let fetch: Mock<typeof globalThis.fetch>
 
 	beforeEach(() => {
+		globalThis.__SEAMLESSRPC_QUERY = false
 		globalThis.__SEAMLESSRPC_URL = "http://localhost:3000"
 		globalThis.__SEAMLESSRPC_CREDENTIALS = "include"
-		globalThis.__SEAMLESSRPC_SSE = false
+		globalThis.__SEAMLESSRPC_STREAMING = false
 
 		window = globalThis.window = {} as typeof globalThis.window
 
-		fetch = globalThis.fetch = mock.fn(
-			/* node:coverage ignore next 3 */
-			() => {
-				throw new Error("Missing mock implementation.")
-			},
-		)
+		fetch = globalThis.fetch = mock.fn(() => {
+			throw new Error("Missing mock implementation.")
+		})
 	})
 
 	function mockResponse(response: Response) {
 		fetch.mock.mockImplementationOnce(async () => Promise.resolve(response))
 	}
 
+	it("keeps the query method through composed options without affecting mutations", async () => {
+		globalThis.__SEAMLESSRPC_QUERY = true
+		mockResponse(Response.json(1))
+		await withOptions(
+			withOptions(rpc("list", { query: true }), { headers: { a: "1" } }),
+			{ timeoutMs: 1000 },
+		)()
+		mockResponse(Response.json(2))
+		await rpc("save")()
+		assert.deepStrictEqual(
+			fetch.mock.calls.map((call) => call.arguments[1]!.method),
+			["QUERY", "POST"],
+		)
+	})
+	it("requires an exact JSONL media type before parameters", async () => {
+		mockResponse(
+			new Response("42", {
+				headers: {
+					"Content-Type": "application/x-ndjson-extra; charset=utf-8",
+				},
+			}),
+		)
+		assert.strictEqual(await rpc("value")(), 42)
+	})
+
+	it("recognizes JSONL with media type parameters", async () => {
+		globalThis.__SEAMLESSRPC_STREAMING = true
+		window.addEventListener = mock.fn()
+		window.removeEventListener = mock.fn()
+		mockResponse(
+			new Response("", {
+				headers: { "content-type": "Application/X-Ndjson; charset=utf-8" },
+			}),
+		)
+		const stream = await rpc("events")()
+		assert(stream instanceof ReadableStream)
+		await stream.cancel()
+	})
+
 	it("sends a POST request", async () => {
+		globalThis.__SEAMLESSRPC_QUERY = false
 		globalThis.__SEAMLESSRPC_URL = "http://localhost:1234"
 		globalThis.__SEAMLESSRPC_CREDENTIALS = "same-origin"
 
@@ -83,14 +126,15 @@ describe("rpc", () => {
 
 		assert(rawOptions != null)
 
-		const { signal, ...options } = rawOptions
+		const { signal, headers, ...options } = rawOptions
+		assert.strictEqual(
+			new Headers(headers).get("content-type"),
+			"application/json",
+		)
 
 		assert.deepStrictEqual(options, {
 			method: "POST",
 			credentials: "same-origin",
-			headers: {
-				"Content-Type": "application/json",
-			},
 			body: JSON.stringify(["hello", "world"]),
 		})
 
@@ -108,6 +152,22 @@ describe("rpc", () => {
 		)
 	})
 
+	it("exposes typed problems while preserving the original response", async () => {
+		const body = { code: "VALIDATION", message: "invalid", details: ["field"] }
+		const response = Response.json(body, { status: 400 })
+		mockResponse(response)
+		await assert.rejects(rpc("bad")(), { problem: body })
+		assert.deepStrictEqual(await response.json(), body)
+	})
+	it("accepts nonstandard JSON failures", async () => {
+		mockResponse(
+			new Response("bad", {
+				status: 500,
+				headers: { "content-type": "application/json" },
+			}),
+		)
+		await assert.rejects(rpc("bad")(), RpcClientError)
+	})
 	it("returns undefined if the response is 204", async () => {
 		mockResponse(new Response(null, { status: 204 }))
 
@@ -124,7 +184,7 @@ describe("rpc", () => {
 		assert.deepStrictEqual(await execute(), { hello: "world" })
 	})
 
-	describe("SSE", () => {
+	describe("JSONL", () => {
 		let addEventListener: Mock<typeof window.addEventListener>
 		let removeEventListener: Mock<typeof window.removeEventListener>
 
@@ -133,7 +193,7 @@ describe("rpc", () => {
 		let _execute: ReturnType<typeof rpc>
 
 		beforeEach(() => {
-			globalThis.__SEAMLESSRPC_SSE = true
+			globalThis.__SEAMLESSRPC_STREAMING = true
 
 			addEventListener = window.addEventListener = mock.fn()
 			removeEventListener = window.removeEventListener = mock.fn()
@@ -147,7 +207,7 @@ describe("rpc", () => {
 					}),
 					{
 						status: 200,
-						headers: { "content-type": "text/event-stream" },
+						headers: { "content-type": "application/x-ndjson" },
 					},
 				),
 			)
@@ -169,20 +229,27 @@ describe("rpc", () => {
 
 		const encoder = new TextEncoder()
 
-		function enqueueMessage({ event, data }: EventSourceMessage) {
+		function enqueueMessage(frame: unknown) {
 			responseStreamController.enqueue(
-				encoder.encode(
-					event == null
-						? `data:${JSON.stringify(data)}\n\n`
-						: `event:${event}\ndata:${JSON.stringify(data)}\n\n`,
-				),
+				encoder.encode(`${JSON.stringify(frame)}\n`),
 			)
 		}
+		for (const frame of [{}, [3, 1], [0], [2, null], [1, null]]) {
+			it(`rejects malformed frame ${JSON.stringify(frame)}`, async () => {
+				const reader = (await execute()).getReader()
+				enqueueMessage(frame)
+				await assert.rejects(reader.read(), /Invalid stream frame/)
+				assert(getSignal().aborted)
+			})
+		}
+		it("throws if the response is an event stream but JSONL support is not enabled", async () => {
+			globalThis.__SEAMLESSRPC_STREAMING = false
 
-		it("throws if the response is an event stream but SSE support is not enabled", async () => {
-			globalThis.__SEAMLESSRPC_SSE = false
-
-			await assert.rejects(execute(), new Error("SSE support is not enabled."))
+			await assert.rejects(
+				execute(),
+				new Error("JSONL support is not enabled."),
+			)
+			assert.strictEqual(getSignal().aborted, true)
 		})
 
 		it("aborts the request on beforeunload", async () => {
@@ -242,8 +309,8 @@ describe("rpc", () => {
 
 			const reader = stream.getReader()
 
-			enqueueMessage({ data: "hello" })
-			enqueueMessage({ data: "world" })
+			enqueueMessage([0, "hello"])
+			enqueueMessage([0, "world"])
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
@@ -255,13 +322,59 @@ describe("rpc", () => {
 			})
 		})
 
+		it("decodes byte-fragmented UTF-8, BOM, CRLF, nested tuples and a final line without LF", async () => {
+			const reader = (await execute()).getReader()
+			const wire = '\uFEFF[2]\r\n[0,"🍊\\n"]\r\n[0,[1,2]]\n[0,null]'
+			for (const byte of encoder.encode(wire))
+				responseStreamController.enqueue(Uint8Array.of(byte))
+			responseStreamController.close()
+			for (const value of ["🍊\n", [1, 2], null])
+				assert.deepStrictEqual(await reader.read(), { done: false, value })
+			assert((await reader.read()).done)
+		})
+
+		it("preserves large fragmented values without a new message size limit", async () => {
+			const reader = (await execute()).getReader()
+			const value = "a".repeat(2 ** 20)
+			const bytes = encoder.encode(`[0,"${value}"]\n`)
+			for (let i = 0; i < bytes.length; i += 257)
+				responseStreamController.enqueue(bytes.subarray(i, i + 257))
+			assert.strictEqual((await reader.read()).value, value)
+			await reader.cancel()
+		})
+
+		it("aborts on malformed data and discards later events", async () => {
+			const reader = (await execute()).getReader()
+			responseStreamController.enqueue(encoder.encode("invalid\n[0,1]\n"))
+			await assert.rejects(reader.read(), SyntaxError)
+			assert(getSignal().aborted)
+			assert.strictEqual(removeEventListener.mock.callCount(), 1)
+		})
+
+		it("cancels during an incomplete event", async () => {
+			const reader = (await execute()).getReader()
+			responseStreamController.enqueue(encoder.encode("[0,"))
+			await new Promise<void>((resolve) => setImmediate(resolve))
+			await reader.cancel()
+			assert(getSignal().aborted)
+			assert.strictEqual(removeEventListener.mock.callCount(), 1)
+		})
+
+		it("aborts an overflowing JSONL subscription", async () => {
+			const stream = await execute()
+			responseStreamController.enqueue(encoder.encode("[0,1]\n".repeat(1025)))
+			await new Promise<void>((resolve) => setImmediate(resolve))
+			assert.strictEqual(getSignal().aborted, true)
+			await assert.rejects(stream.getReader().read(), /buffer limit/)
+		})
+
 		it("filters out the connected event", async () => {
 			const stream = await execute()
 
 			const reader = stream.getReader()
 
-			enqueueMessage({ event: "connected", data: "" })
-			enqueueMessage({ data: "hello" })
+			enqueueMessage([2])
+			enqueueMessage([0, "hello"])
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
@@ -282,16 +395,15 @@ describe("rpc", () => {
 			})
 		})
 
-		it("errors the stream when the server sends an error event", async () => {
-			const stream = await execute()
-
-			const reader = stream.getReader()
-
-			enqueueMessage({ event: "error", data: "Something went wrong." })
-
-			await assert.rejects(reader.read(), new Error('"Something went wrong."'))
+		it("decodes typed stream errors", async () => {
+			const reader = (await execute()).getReader()
+			responseStreamController.enqueue(
+				encoder.encode('[1,{"code":"INTERNAL","message":"failed"}]\n'),
+			)
+			await assert.rejects(reader.read(), {
+				problem: { code: "INTERNAL", message: "failed" },
+			})
 		})
-
 		it("errors the stream when the response stream errors", async () => {
 			const stream = await execute()
 
@@ -301,5 +413,124 @@ describe("rpc", () => {
 
 			await assert.rejects(reader.read(), new Error("Something went wrong."))
 		})
+	})
+
+	it("composes headers and abort signals without mutating the source", async () => {
+		const first = new AbortController()
+		const second = new AbortController()
+		const base = withOptions(rpc("user"), {
+			headers: { Authorization: "token", Tenant: "old" },
+			signal: first.signal,
+		})
+		assert(isRpcClient(base))
+		const call = withOptions(base, {
+			headers: { tenant: "new" },
+			signal: second.signal,
+		})
+		mockResponse(Response.json(1))
+		assert.strictEqual(await call(), 1)
+		const headers = new Headers(fetch.mock.calls[0]!.arguments[1]!.headers)
+		assert.strictEqual(headers.get("authorization"), "token")
+		assert.strictEqual(headers.get("tenant"), "new")
+		second.abort()
+		await assert.rejects(call(), { name: "AbortError" })
+		mockResponse(Response.json(2))
+		assert.strictEqual(await base(), 2)
+		assert.strictEqual(
+			new Headers(fetch.mock.calls[1]!.arguments[1]!.headers).get("tenant"),
+			"old",
+		)
+		first.abort()
+		await assert.rejects(withOptions(base, { timeoutMs: 100 })(), {
+			name: "AbortError",
+		})
+	})
+	it("applies runtime configuration and per-call options", async (t) => {
+		t.after(() => {
+			configureClient({})
+		})
+		const onResponse = mock.fn()
+		configureClient({
+			url: "/custom",
+			headers: { Tenant: "default", Authorization: "old" },
+			onRequest(init) {
+				const headers = new Headers(init.headers)
+				assert.strictEqual(headers.get("authorization"), "new")
+				headers.set("authorization", "token")
+				init.headers = headers
+			},
+			onResponse,
+			fetch: async (url, init) => {
+				assert.strictEqual(url, "/custom/user")
+				const headers = new Headers(init?.headers)
+				assert.strictEqual(headers.get("tenant"), "override")
+				assert.strictEqual(headers.get("authorization"), "token")
+				assert.strictEqual(headers.get("content-type"), "application/json")
+				return Promise.resolve(Response.json(1))
+			},
+		})
+		assert.strictEqual(
+			await withOptions(rpc("user"), {
+				headers: {
+					tenant: "override",
+					authorization: "new",
+					"content-type": "text/plain",
+				},
+			})(),
+			1,
+		)
+		assert.strictEqual(onResponse.mock.callCount(), 1)
+		assert.throws(
+			() => withOptions(async () => Promise.resolve(1), {}),
+			TypeError,
+		)
+	})
+
+	it("propagates cancellation and timeouts", async (t) => {
+		t.after(() => {
+			configureClient({})
+		})
+		configureClient({
+			fetch: async (_, init) =>
+				new Promise((_, reject) => {
+					init!.signal!.addEventListener("abort", () => {
+						reject(init!.signal!.reason as Error)
+					})
+				}),
+		})
+		const controller = new AbortController()
+		const call = withOptions(rpc("slow"), { signal: controller.signal })
+		const response = call()
+		await Promise.resolve()
+		controller.abort()
+		await assert.rejects(response, { name: "AbortError" })
+		await assert.rejects(call(), { name: "AbortError" })
+		const timer = setTimeout(() => {
+			controller.abort()
+		}, 1000)
+		t.after(() => {
+			clearTimeout(timer)
+		})
+		await assert.rejects(withOptions(rpc("slow"), { timeoutMs: 1 })(), {
+			name: "TimeoutError",
+		})
+	})
+
+	it("aborts when a response hook fails", async (t) => {
+		t.after(() => {
+			configureClient({})
+		})
+		let signal: AbortSignal
+		configureClient({
+			fetch: async (_, init) => {
+				signal = init!.signal!
+				return Promise.resolve(Response.json(1))
+			},
+			onResponse() {
+				throw new Error("hook")
+			},
+		})
+		await assert.rejects(rpc("test")(), /hook/)
+		assert(signal!.aborted)
 	})
 })

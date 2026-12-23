@@ -1,6 +1,6 @@
 import { relative, resolve } from "node:path"
 
-import { createFilter, parseAstAsync, type Plugin } from "vite"
+import { createFilter, parseSync, type Plugin } from "vite"
 
 import {
 	DEFAULT_EXCLUDE,
@@ -11,28 +11,33 @@ import { getHashedProcedureId, getProcedureId } from "./shared/procedureId.ts"
 
 export type Options = {
 	url?: string | undefined
-	credentials?: RequestCredentials | undefined
-	sse?: boolean | undefined
+	credentials?: RequestInit["credentials"] | undefined
+	useQueryMethod?: boolean | undefined
+	streaming?: boolean | undefined
 	rootDir?: string | undefined
 	include?: string | Array<string> | undefined
 	exclude?: string | Array<string> | undefined
 	hashPaths?: boolean | undefined
 }
 
-type CreateExport = (id: string, name: string) => string
+type CreateExport = (
+	id: string,
+	name: string,
+	binding: string,
+	query: boolean,
+) => string
 
 export function rpc({
 	url = "/rpc",
 	credentials = "same-origin",
-	sse = false,
+	useQueryMethod = false,
+	streaming = false,
 	rootDir = DEFAULT_ROOT_DIR,
 	include = DEFAULT_INCLUDE,
 	exclude = DEFAULT_EXCLUDE,
 	hashPaths,
 }: Options = {}) {
 	let filter: (id: string) => boolean
-
-	const _import = 'import { rpc } from "seamlessrpc/client"'
 
 	let createExport: CreateExport
 
@@ -44,7 +49,8 @@ export function rpc({
 				...config.define,
 				__SEAMLESSRPC_URL: JSON.stringify(url),
 				__SEAMLESSRPC_CREDENTIALS: JSON.stringify(credentials),
-				__SEAMLESSRPC_SSE: JSON.stringify(sse),
+				__SEAMLESSRPC_QUERY: JSON.stringify(useQueryMethod),
+				__SEAMLESSRPC_STREAMING: JSON.stringify(streaming),
 			}
 		},
 
@@ -61,12 +67,12 @@ export function rpc({
 			)
 		},
 
-		async transform(this: unknown, code, id) {
+		transform(this: unknown, code, id) {
 			if (!filter(id)) return
 
-			const program = await parseAstAsync(code)
+			const { program } = parseSync(id, code)
 
-			const procedures = new Set<string>()
+			const procedures = new Map<string, boolean>()
 
 			for (const node of program.body) {
 				if (node.type === "ExportDefaultDeclaration") {
@@ -74,19 +80,31 @@ export function rpc({
 				}
 
 				if (node.type === "ExportAllDeclaration") {
-					throw new Error(`All exports must be local plain async functions.`)
+					throw new Error(`All exports must be procedure declarations.`)
 				}
 
 				if (node.type === "ExportNamedDeclaration") {
-					if (
-						node.declaration?.type !== "FunctionDeclaration" ||
-						node.declaration.async !== true ||
-						node.declaration.generator === true
-					) {
-						throw new Error(`All exports must be local plain async functions.`)
+					if (node.declaration?.type === "VariableDeclaration") {
+						for (const declaration of node.declaration.declarations) {
+							if (
+								declaration.id.type !== "Identifier"
+								|| declaration.init?.type !== "CallExpression"
+								|| declaration.init.callee.type !== "Identifier"
+							)
+								throw new Error("All exports must be procedure declarations.")
+							const builder = declaration.init.callee.name
+							const query = builder === "query" || builder.endsWith("Query")
+							if (
+								!query
+								&& builder !== "mutation"
+								&& !builder.endsWith("Mutation")
+							)
+								throw new Error("All exports must be procedure declarations.")
+							procedures.set(declaration.id.name, useQueryMethod && query)
+						}
+						continue
 					}
-
-					procedures.add(node.declaration.id.name)
+					throw new Error(`All exports must be procedure declarations.`)
 				}
 			}
 
@@ -94,10 +112,14 @@ export function rpc({
 				return "export {}"
 			}
 
+			let binding = "rpc"
+			while (procedures.has(binding)) binding = `_${binding}`
+			const specifier = binding === "rpc" ? "rpc" : `rpc as ${binding}`
+			const _import = `import { ${specifier} } from "seamlessrpc/client"`
 			const exports: Array<string> = []
 
-			for (const procedure of procedures) {
-				exports.push(createExport(id, procedure))
+			for (const [procedure, query] of procedures) {
+				exports.push(createExport(id, procedure, binding, query))
 			}
 
 			return `${_import}\n${exports.join("\n")}\n`
@@ -111,9 +133,9 @@ function createExportFactory(
 ): CreateExport {
 	const transformer = hashPaths ? getHashedProcedureId : getProcedureId
 
-	return (id, name) => {
+	return (id, name, binding, query) => {
 		const path = relative(rootPath, id)
 
-		return `export const ${name} = rpc("${transformer(path, name)}")`
+		return `export const ${name} = /* @__PURE__ */ ${binding}(${JSON.stringify(transformer(path, name))}${query ? ",{query:true}" : ""})`
 	}
 }

@@ -4,6 +4,7 @@ import { scheduler } from "node:timers/promises"
 
 import { computed, shallowRef } from "vue"
 
+import { configureClient, rpc } from "./client.ts"
 import type { OnData } from "./vue.ts"
 
 const onBeforeUnmount = mock.fn<(callback: () => void) => void>()
@@ -13,7 +14,7 @@ beforeEach(() => {
 })
 
 mock.module("vue", {
-	namedExports: {
+	exports: {
 		computed,
 		onBeforeUnmount,
 		shallowRef,
@@ -267,3 +268,131 @@ describe("useSubscription", () => {
 		])
 	})
 })
+
+it("cancels a source that resolves after unmount", async () => {
+	const cancel = mock.fn()
+	const sub = useSubscription({
+		source: async () => Promise.resolve(new ReadableStream<string>({ cancel })),
+		onData: noop,
+	})
+	const started = sub.subscribe()
+	onBeforeUnmount.mock.calls[0]!.arguments[0]()
+	await started
+	assert.strictEqual(sub.isSubscribed.value, false)
+	assert.strictEqual(cancel.mock.callCount(), 1)
+})
+
+it("cancels the source when onData throws", async () => {
+	const cancel = mock.fn()
+	const onError = mock.fn()
+	const sub = useSubscription({
+		source: async () =>
+			Promise.resolve(
+				new ReadableStream<string>({
+					start(c) {
+						c.enqueue("message")
+					},
+					cancel,
+				}),
+			),
+		onData() {
+			throw new Error("failed")
+		},
+		onError,
+	})
+	await sub.subscribe()
+	await scheduler.yield()
+	assert.strictEqual(onError.mock.callCount(), 1)
+	assert.strictEqual(cancel.mock.callCount(), 1)
+})
+
+it("waits for async data handlers and cancels on rejection", async () => {
+	const cancel = mock.fn()
+	const onError = mock.fn()
+	const seen = mock.fn()
+	const sub = useSubscription({
+		source: async () =>
+			Promise.resolve(
+				new ReadableStream<string>({
+					start(c) {
+						c.enqueue("one")
+						c.enqueue("two")
+					},
+					cancel,
+				}),
+			),
+		async onData(value) {
+			seen(value)
+			await scheduler.yield()
+			throw new Error("async failure")
+		},
+		onError,
+	})
+	await sub.subscribe()
+	await scheduler.yield()
+	await scheduler.yield()
+	assert.strictEqual(seen.mock.callCount(), 1)
+	assert.strictEqual(cancel.mock.callCount(), 1)
+	assert.deepStrictEqual(onError.mock.calls[0]!.arguments, [
+		new Error("async failure"),
+	])
+	assert.strictEqual(sub.isSubscribed.value, false)
+})
+
+it("aborts pending RPC connections on unmount", async (t) => {
+	globalThis.__SEAMLESSRPC_QUERY = false
+	globalThis.__SEAMLESSRPC_CREDENTIALS = "same-origin"
+	globalThis.__SEAMLESSRPC_URL = "/rpc"
+	t.after(() => {
+		configureClient({})
+	})
+	let signal: AbortSignal
+	configureClient({
+		fetch: async (_, init) =>
+			new Promise((_, reject) => {
+				signal = init!.signal!
+				signal.addEventListener("abort", () => {
+					reject(signal.reason as Error)
+				})
+			}),
+	})
+	const sub = useSubscription({
+		source: rpc("watch") as () => Promise<ReadableStream<string>>,
+		onData: noop,
+	})
+	const started = sub.subscribe()
+	await scheduler.yield()
+	onBeforeUnmount.mock.calls[0]!.arguments[0]()
+	assert(signal!.aborted)
+	await started
+	assert.strictEqual(sub.isSubscribing.value, false)
+})
+
+it(
+	"can unsubscribe inside an async data handler",
+	{ timeout: 2000 },
+	async () => {
+		let finish!: () => void
+		const done = new Promise<void>((resolve) => {
+			finish = resolve
+		})
+		const sub = useSubscription({
+			source: async () =>
+				Promise.resolve(
+					new ReadableStream<string>({
+						start(c) {
+							c.enqueue("stop")
+						},
+					}),
+				),
+			async onData() {
+				await sub.unsubscribe()
+				finish()
+			},
+		})
+		await sub.subscribe()
+		await done
+		await scheduler.yield()
+		assert.strictEqual(sub.isSubscribed.value, false)
+	},
+)

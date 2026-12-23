@@ -1,4 +1,5 @@
 import assert from "node:assert"
+import { resolve } from "node:path"
 import { beforeEach, describe, it, mock } from "node:test"
 
 import { fromPartial } from "@total-typescript/shoehorn"
@@ -11,6 +12,7 @@ import {
 	DEFAULT_ROOT_DIR,
 } from "./shared/defaults.ts"
 
+const root = vite.normalizePath(resolve("test-root"))
 const createFilter = mock.fn(vite.createFilter)
 
 beforeEach(() => {
@@ -18,7 +20,7 @@ beforeEach(() => {
 })
 
 mock.module("vite", {
-	namedExports: {
+	exports: {
 		...vite,
 		createFilter,
 	},
@@ -47,7 +49,8 @@ describe("rpc", () => {
 		assert.deepStrictEqual(config.define, {
 			__SEAMLESSRPC_URL: '"/rpc"',
 			__SEAMLESSRPC_CREDENTIALS: '"same-origin"',
-			__SEAMLESSRPC_SSE: "false",
+			__SEAMLESSRPC_QUERY: "false",
+			__SEAMLESSRPC_STREAMING: "false",
 		})
 	})
 
@@ -55,7 +58,7 @@ describe("rpc", () => {
 		const plugin = rpc({
 			url: "/rpc/v1",
 			credentials: "include",
-			sse: true,
+			streaming: true,
 		})
 
 		const config: UserConfig = {}
@@ -65,7 +68,8 @@ describe("rpc", () => {
 		assert.deepStrictEqual(config.define, {
 			__SEAMLESSRPC_URL: '"/rpc/v1"',
 			__SEAMLESSRPC_CREDENTIALS: '"include"',
-			__SEAMLESSRPC_SSE: "true",
+			__SEAMLESSRPC_QUERY: "false",
+			__SEAMLESSRPC_STREAMING: "true",
 		})
 	})
 
@@ -73,7 +77,7 @@ describe("rpc", () => {
 		const plugin = rpc({
 			url: "/rpc/v1",
 			credentials: "include",
-			sse: true,
+			streaming: true,
 		})
 
 		const config: UserConfig = {
@@ -88,7 +92,8 @@ describe("rpc", () => {
 			foo: '"bar"',
 			__SEAMLESSRPC_URL: '"/rpc/v1"',
 			__SEAMLESSRPC_CREDENTIALS: '"include"',
-			__SEAMLESSRPC_SSE: "true",
+			__SEAMLESSRPC_QUERY: "false",
+			__SEAMLESSRPC_STREAMING: "true",
 		})
 	})
 
@@ -98,7 +103,7 @@ describe("rpc", () => {
 		assert.strictEqual(createFilter.mock.callCount(), 0)
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -110,15 +115,18 @@ describe("rpc", () => {
 			DEFAULT_INCLUDE,
 			DEFAULT_EXCLUDE,
 			{
-				resolve: `/root/${DEFAULT_ROOT_DIR}`,
+				resolve: resolve(root, DEFAULT_ROOT_DIR),
 			},
 		])
 
 		assert(filter != null)
 
-		assert.strictEqual(filter(`/root/${DEFAULT_ROOT_DIR}/foo.server.ts`), true)
+		assert.strictEqual(
+			filter(`${root}/${DEFAULT_ROOT_DIR}/foo.server.ts`),
+			true,
+		)
 
-		assert.strictEqual(filter("/root/random-dir/foo.server.ts"), false)
+		assert.strictEqual(filter(`${root}/random-dir/foo.server.ts`), false)
 		assert.strictEqual(filter("/random-root/src/foo.server.ts"), false)
 	})
 
@@ -132,7 +140,7 @@ describe("rpc", () => {
 		assert.strictEqual(createFilter.mock.callCount(), 0)
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -144,181 +152,181 @@ describe("rpc", () => {
 			"./**/*.custom.ts",
 			"./**/exclude/*.custom.ts",
 			{
-				resolve: "/root/custom-dir",
+				resolve: resolve(root, "custom-dir"),
 			},
 		])
 	})
 
-	it("transforms a file", async () => {
+	it("transforms a file", () => {
 		const plugin = rpc({
 			rootDir: "src",
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = mutation(async () => "baz")
 
-			export async function hello() {
-				return "world"
-			}
+			export const hello = mutation(async () => "world")
 		`
 
-		const transformedCode = await plugin.transform(
-			code,
-			"/root/src/foo.server.ts",
-		)
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(
 			transformedCode,
 			`import { rpc } from "seamlessrpc/client"
-export const bar = rpc("foo.server/bar")
-export const hello = rpc("foo.server/hello")
+export const bar = /* @__PURE__ */ rpc("foo.server/bar")
+export const hello = /* @__PURE__ */ rpc("foo.server/hello")
 `,
 		)
 	})
 
-	it("does not transform filtered out files", async () => {
+	it("transforms procedure exports and rejects other variable exports", () => {
+		const plugin = rpc()
+		plugin.configResolved.call(configResolvedCtx, {
+			root,
+			mode: "development",
+		} as ResolvedConfig)
+		assert.match(
+			plugin.transform(
+				"export const foo = mutation(schema, handler)",
+				`${root}/src/foo.server.ts`,
+			)!,
+			/export const foo = \/\* @__PURE__ \*\/ rpc/,
+		)
+		assert.match(
+			plugin.transform(
+				"export const foo = protectedMutation(handler)",
+				`${root}/src/foo.server.ts`,
+			)!,
+			/export const foo = \/\* @__PURE__ \*\/ rpc/,
+		)
+		for (const code of [
+			"export const { foo } = mutation(schema, handler)",
+			"export let foo",
+			"export const foo = object.mutation(schema, handler)",
+			"export const foo = other(schema, handler)",
+		]) {
+			assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`))
+		}
+	})
+
+	it("does not transform filtered out files", () => {
 		const plugin = rpc({
 			rootDir: "src",
 			exclude: ["**/excluded/**"],
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = mutation(async () => "baz")
 		`
 
-		const transformedCode = await plugin.transform(
+		const transformedCode = plugin.transform(
 			code,
-			"/root/src/excluded/foo.server.ts",
+			`${root}/src/excluded/foo.server.ts`,
 		)
 
 		assert.strictEqual(transformedCode, undefined)
 	})
 
-	it("transforms a file with hashed paths when hashPaths is true", async () => {
+	it("transforms a file with hashed paths when hashPaths is true", () => {
 		const plugin = rpc({
 			rootDir: "src",
 			hashPaths: true,
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = mutation(async () => "baz")
 
-			export async function hello() {
-				return "world"
-			}
+			export const hello = mutation(async () => "world")
 		`
 
-		const transformedCode = await plugin.transform(
-			code,
-			"/root/src/foo.server.ts",
-		)
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(
 			transformedCode,
 			`import { rpc } from "seamlessrpc/client"
-export const bar = rpc("-5KgEd_NKIC7DUMm/bar")
-export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
+export const bar = /* @__PURE__ */ rpc("-5KgEd_NKIC7DUMm/bar")
+export const hello = /* @__PURE__ */ rpc("-5KgEd_NKIC7DUMm/hello")
 `,
 		)
 	})
 
-	it("transforms a file with hashed paths when hashPaths is undefined and config.mode is production", async () => {
+	it("transforms a file with hashed paths when hashPaths is undefined and config.mode is production", () => {
 		const plugin = rpc({
 			rootDir: "src",
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "production",
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = mutation(async () => "baz")
 
-			export async function hello() {
-				return "world"
-			}
+			export const hello = mutation(async () => "world")
 		`
 
-		const transformedCode = await plugin.transform(
-			code,
-			"/root/src/foo.server.ts",
-		)
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(
 			transformedCode,
 			`import { rpc } from "seamlessrpc/client"
-export const bar = rpc("-5KgEd_NKIC7DUMm/bar")
-export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
+export const bar = /* @__PURE__ */ rpc("-5KgEd_NKIC7DUMm/bar")
+export const hello = /* @__PURE__ */ rpc("-5KgEd_NKIC7DUMm/hello")
 `,
 		)
 	})
 
-	it("transforms a file without hashed paths when hashPaths is false and config.mode is production", async () => {
+	it("transforms a file without hashed paths when hashPaths is false and config.mode is production", () => {
 		const plugin = rpc({
 			rootDir: "src",
 			hashPaths: false,
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "production",
 		} as ResolvedConfig)
 
 		const code = `
-			export async function bar() {
-				return "baz"
-			}
+			export const bar = mutation(async () => "baz")
 
-			export async function hello() {
-				return "world"
-			}
+			export const hello = mutation(async () => "world")
 		`
 
-		const transformedCode = await plugin.transform(
-			code,
-			"/root/src/foo.server.ts",
-		)
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(
 			transformedCode,
 			`import { rpc } from "seamlessrpc/client"
-export const bar = rpc("foo.server/bar")
-export const hello = rpc("foo.server/hello")
+export const bar = /* @__PURE__ */ rpc("foo.server/bar")
+export const hello = /* @__PURE__ */ rpc("foo.server/hello")
 `,
 		)
 	})
 
-	it("rejects default exports", async () => {
+	it("rejects default exports", () => {
 		const plugin = rpc({
 			rootDir: "src",
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -328,33 +336,32 @@ export const hello = rpc("foo.server/hello")
 		}
 	`
 
-		await assert.rejects(
-			plugin.transform(code, "/root/src/foo.server.ts"),
-			new Error("Default exports are not allowed."),
-		)
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
+			message: "Default exports are not allowed.",
+		})
 	})
 
-	it("rejects export all declarations", async () => {
+	it("rejects export all declarations", () => {
 		const plugin = rpc({
 			rootDir: "src",
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
 		const code = `export * from "./other"`
 
-		await assert.rejects(plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
+			message: "All exports must be procedure declarations.",
 		})
 	})
 
-	it("rejects indirect exports", async () => {
+	it("rejects indirect exports", () => {
 		const plugin = rpc({ rootDir: "src" })
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -365,35 +372,35 @@ export const hello = rpc("foo.server/hello")
 		export { foo }
 	`
 
-		await assert.rejects(plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
+			message: "All exports must be procedure declarations.",
 		})
 	})
 
-	it("rejects non-function named exports", async () => {
+	it("rejects non-function named exports", () => {
 		const plugin = rpc({
 			rootDir: "src",
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
 		const code = `export const foo = "bar"`
 
-		await assert.rejects(plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
+			message: "All exports must be procedure declarations.",
 		})
 	})
 
-	it("rejects non-async function exports", async () => {
+	it("rejects non-async function exports", () => {
 		const plugin = rpc({
 			rootDir: "src",
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -403,15 +410,15 @@ export const hello = rpc("foo.server/hello")
 		}
 	`
 
-		await assert.rejects(plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
+			message: "All exports must be procedure declarations.",
 		})
 	})
 
-	it("rejects async generator function exports", async () => {
+	it("rejects async generator function exports", () => {
 		const plugin = rpc({ rootDir: "src" })
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
@@ -421,28 +428,68 @@ export const hello = rpc("foo.server/hello")
 		}
 	`
 
-		await assert.rejects(plugin.transform(code, "/root/src/foo.server.ts"), {
-			message: "All exports must be local plain async functions.",
+		assert.throws(() => plugin.transform(code, `${root}/src/foo.server.ts`), {
+			message: "All exports must be procedure declarations.",
 		})
 	})
 
-	it("transforms a file with no procedures", async () => {
+	it("transforms a file with no procedures", () => {
 		const plugin = rpc({
 			rootDir: "src",
 		})
 
 		plugin.configResolved.call(configResolvedCtx, {
-			root: "/root",
+			root,
 			mode: "development",
 		} as ResolvedConfig)
 
 		const code = ``
 
-		const transformedCode = await plugin.transform(
-			code,
-			"/root/src/foo.server.ts",
-		)
+		const transformedCode = plugin.transform(code, `${root}/src/foo.server.ts`)
 
 		assert.strictEqual(transformedCode, `export {}`)
 	})
+})
+
+it("avoids client import collisions and escapes paths", () => {
+	const plugin = rpc()
+	plugin.configResolved.call(configResolvedCtx, {
+		root,
+		mode: "development",
+	} as ResolvedConfig)
+	const code = plugin.transform(
+		"export const rpc = mutation(() => 1), _rpc = mutation(() => 2)",
+		`${root}/src/a"b.server.ts`,
+	)!
+	assert.match(code, /import \{ rpc as __rpc \}/)
+	assert(code.includes(JSON.stringify('a"b.server/rpc')))
+})
+
+it("selects QUERY only for opted-in reads and recognizes guarded builders", () => {
+	for (const useQueryMethod of [true, false]) {
+		const plugin = rpc({ useQueryMethod })
+		plugin.configResolved.call(configResolvedCtx, {
+			root,
+			mode: "development",
+		} as ResolvedConfig)
+		const id = `${root}/src/file.server.ts`
+		for (const builder of [
+			"query",
+			"protectedQuery",
+			"mutation",
+			"protectedMutation",
+		]) {
+			const code = plugin.transform(
+				`export const call=${builder}(handler)`,
+				id,
+			)!
+			assert.strictEqual(
+				code.includes("query:true"),
+				useQueryMethod && builder.toLowerCase().endsWith("query"),
+			)
+		}
+		assert.throws(() =>
+			plugin.transform("export const old = procedure(handler)", id),
+		)
+	}
 })

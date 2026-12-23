@@ -1,75 +1,40 @@
 # 🌐 SeamlessRPC
 
-An RPC library for quick development of seamless full-stack applications.
+Write a server function, import it in the browser, and call it with full [TypeScript][] support. SeamlessRPC turns the import into an HTTP call and keeps the implementation on the server.
 
-Powered by a [Vite](https://vitejs.dev/) plugin and inspired by [Telefunc](https://telefunc.com/), [tRPC](https://trpc.io/) and other similar libraries.
-
-Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
-
----
+Powered by [Vite][] and inspired by [Telefunc](https://telefunc.com/) and [tRPC](https://trpc.io/). Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
 
 <div align="center">
 
-[✨ Features](#-features)
-[🔧 Installation and setup](#-installation-and-setup)
-[🚀 Usage](#-usage)
+[✨ Features](#-features) · [🔧 Setup](#-installation-and-setup) · [🚀 Usage](#-usage) · [Queries and mutations](#queries-and-mutations) · [Client settings](#runtime-client-settings) · [Middleware](#procedure-middleware)
 
-[📝 Input validation](#-input-validation)
-[🚨 Errors](#-errors)
-[📦 Async server state](#-async-server-state)
-[👍 Results](#-results)
-[📡 Subscriptions](#-subscriptions)
+[📝 Validation](#-input-validation) · [🚨 Errors](#-errors) · [📦 Request state](#-async-server-state) · [👍 Results](#-results) · [📡 Subscriptions](#-subscriptions)
 
-[🔌 Adapters](#-adapters)
-[<img src="icons/logos--hono.svg" alt="" height="14"> Hono](#-hono)
-[<img src="icons/logos--vue.svg" alt="" height="14"> Vue](#-vue)
-[<img src="icons/logos--zod.svg" alt="" height="14"> Zod](#-zod)
-
-[🧑🏻‍💻 Contributing](#-contributing)
-[📄 License](#-license)
+[🔌 Adapters](#-adapters) · [Security](#security-and-deployment) · [Migration](#migrating-from-v1-to-v2) · [🧑🏻‍💻 Contributing](#-contributing) · [📄 License](#-license)
 
 </div>
 
----
+## ✨ Features
 
-## ✨ Features:
-
-- 🎉 End-to-end TypeScript
-- 🚫 Zero boilerplate
-- 📡 Optional [server-sent events](https://en.wikipedia.org/wiki/Server-sent_events) support for real-time [subscriptions](#-subscriptions)
-- 🪶 Extremely small client bundle size addition
-- 🔗 Directly import and call tailored server functions from client code
-- 📄 Co-locate client and server files (or don't 🤷)
-- 📦 Front-end and back-end framework agnostic
-- 📦 Validation library agnostic
-- 🚫 Low server overhead with no implicit run-time validations
-- 🧰 Includes utilities for [async server state](https://github.com/Makay11/SeamlessRPC/blob/main/lib/src/server/state.ts) and [results](https://github.com/Makay11/SeamlessRPC/blob/main/lib/src/result.ts)
-- 🪝 Use the [composables](https://vuejs.org/guide/reusability/composables)/[hooks](https://react.dev/reference/react/hooks) pattern in server code
-- 🔌 Includes adapters for popular libraries like [Hono](https://hono.dev/), [Vue](https://vuejs.org/) and [Zod](https://zod.dev/)
+- 📂 Keep server functions next to your components (or don't 🤷).
+- ✅ Validate inputs with [Zod][] or any [Standard Schema](https://standardschema.dev/) library.
+- 📡 Stream live updates with [subscriptions](#-subscriptions). Only ship the streaming code when you need it.
+- 🔌 Mount procedures in [Hono][] or [Elysia][] and use them from any client framework. [Vue][] gets a [subscription composable](#-vue) too.
 
 ## 🔧 Installation and setup
 
-1. Install a single package:
+Use [Node.js][] 26 or newer and [Vite][] 8. This example requires [Hono][] 5.
+
+Start in a [Vite][] project with `"type": "module"` in `package.json` for the server's top-level `await`. For a different server framework, see the [Elysia adapter](#-elysia).
+
+1. Install SeamlessRPC, [Hono][], and [Zod][]. The example uses [@hono/node-server][] to serve requests.
 
    ```sh
-   npm i seamlessrpc
+   pnpm add seamlessrpc hono@5 @hono/node-server zod
+   pnpm add -D vite@8
    ```
 
-   ```sh
-   yarn add seamlessrpc
-   ```
-
-   ```sh
-   pnpm add seamlessrpc
-   ```
-
-   ```sh
-   bun add seamlessrpc
-   ```
-
-   Everything is included out-of-the-box!
-
-2. Set up the Vite plugin:
+2. Set up the [Vite][] plugin:
 
    ```ts
    // vite.config.ts
@@ -86,9 +51,7 @@ Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
    })
    ```
 
-   You can run both `vite` to start a dev server or `vite build` to build for production.
-
-3. Set up the RPC server (example using the included [Hono](https://hono.dev/) adapter):
+3. Mount the RPC handler on a POST route.
 
    ```ts
    // src/server.ts
@@ -112,46 +75,18 @@ Previously known as [@makay/rpc](https://github.com/Makay11/rpc).
      return rpc(ctx, ctx.req.param("id"))
    })
 
-   serve(
-     {
-       fetch: app.fetch,
-       port: 3000,
-     },
-     (info) => {
-       console.log(`Server is running on http://localhost:${info.port}`)
-     },
-   )
+   serve({ fetch: app.fetch, port: 3000 })
    ```
-
-   You can run the above file with `npx tsx src/server.ts`.
-
-   You can also run `npx tsx watch src/server.ts` to auto-reload during development.
 
 ## 🚀 Usage
 
-Create client and server files and seamlessly import server types and functions from client code with full TypeScript support!
-
-```ts
-// src/components/Todos.ts
-import { createTodo, getTodos, type Todo } from "./Todos.server"
-
-let todos: Todo[] = []
-
-async function main() {
-  todos = await getTodos()
-
-  console.log(todos)
-
-  const newTodo = await createTodo("New Todo")
-
-  console.log(newTodo)
-}
-
-main()
-```
+By default, [Vite][] and the server look for `*.server.ts` and `*.server.js` under `src/`. Export named procedures and types from these files. Keep runtime helpers in separate modules. Anyone who can reach the server can call these procedures, so [check access](#security-and-deployment) before exposing real data.
 
 ```ts
 // src/components/Todos.server.ts
+import { mutation, query } from "seamlessrpc/server"
+import { z } from "zod"
+
 export type Todo = {
   id: string
   text: string
@@ -159,13 +94,11 @@ export type Todo = {
 
 const todos: Todo[] = []
 
-export async function getTodos() {
+export const getTodos = query(() => {
   return todos
-}
+})
 
-export async function createTodo(text: string) {
-  // TODO validate text
-
+export const createTodo = mutation(z.string(), (text) => {
   const todo = {
     id: crypto.randomUUID(),
     text,
@@ -174,120 +107,171 @@ export async function createTodo(text: string) {
   todos.push(todo)
 
   return todo
-}
+})
 ```
 
-Serve the above `src/components/Todos.ts` through Vite and you should see the array of todos printed to your browser console. Reload the page a bunch of times and you should see the array grow since the state is persisted in the server!
+Import the procedures in the browser entry point referenced by `index.html`.
 
-In a real scenario you would store your data in a database rather than in the server memory, of course. The snippets above are merely illustrative.
+```ts
+// src/main.ts
+import { createTodo, getTodos, type Todo } from "./components/Todos.server"
+
+await createTodo("New Todo")
+const todos: Todo[] = await getTodos()
+console.log(todos)
+```
+
+[Node.js runs TypeScript directly](https://nodejs.org/api/typescript.html) when types can be stripped. Include file extensions in relative server imports (for example, `./auth.ts`).
+
+Run `node --watch src/server.ts` and `pnpm exec vite --port 5173 --strictPort` in separate terminals. Open http://localhost:5173 and check the browser console. Reload a few times and watch the list grow! Restarting the server clears the in-memory list.
+
+## Queries and mutations
+
+Use `query` for safe, idempotent reads and `mutation` for writes, login, logout, and any operation that cannot safely be repeated. Both support the same validation, guards, and streaming results. Replace existing `procedure` calls according to their behavior.
+
+Both use POST by default. To send reads using HTTP QUERY, enable `rpc({ useQueryMethod: true })` in [Vite][] and mount the adapter on both methods. For [Hono][] use `app.on(["POST", "QUERY"], path, handler)`. For [Elysia][] register `app.post(path, handler)` and `app.route("QUERY", path, handler)`. Allow QUERY in cross-origin preflight responses and verify that proxies and your HTTP server support it. There is no automatic retry with POST.
+
+[Vite][] recognizes the local names `query`, `mutation`, and builder names ending in `Query` or `Mutation`. Use the matching suffix for guarded builders. The server independently checks the registered kind before guards or handlers run. A QUERY targeting a mutation returns HTTP 405 with `Allow: POST`. Continue to authorize every call regardless of HTTP method.
+
+## Runtime client settings
+
+Call `configureClient` once during browser startup. Each call replaces the previous runtime settings. Omitted values fall back to the [Vite][] plugin settings or browser defaults. Import the procedure from its server file as usual.
+
+```ts
+import { configureClient, withOptions } from "seamlessrpc/client"
+import { getTodos } from "./components/Todos.server"
+
+configureClient({
+  url: "/rpc",
+  headers: { "X-App": "todos" },
+  fetch: window.fetch.bind(window),
+  onRequest(init) {
+    const headers = new Headers(init.headers)
+    // Read the current token on every call.
+    const token = getAccessToken()
+    if (token) headers.set("Authorization", `Bearer ${token}`)
+    init.headers = headers
+  },
+  onResponse(response) {
+    console.log(response.status)
+  },
+})
+
+const controller = new AbortController()
+const load = withOptions(getTodos, {
+  signal: controller.signal,
+  timeoutMs: 5000,
+  headers: { "X-App": "dashboard" },
+})
+const pending = load()
+// Call controller.abort() when the user leaves this view.
+const todos = await pending
+```
+
+Supply your application's `getAccessToken` or omit the token hook when using cookies. Per-call headers override defaults regardless of casing. The request hook runs after header merging. Preserve `init.signal` in custom fetch implementations and leave the response body available for the RPC client. Both hooks can be asynchronous. The response hook runs for success and error responses.
+
+Applying `withOptions` again preserves earlier settings. The last timeout and header values win, and aborting any supplied signal cancels the call. `isRpcClient(fn)` identifies a generated procedure or a configured copy.
+
+Set `timeoutMs` globally or per call. A timeout applies to the whole fetch, including stream consumption. Leave it unset for long-lived subscriptions. An abort normally rejects with `AbortError` and a timeout with `TimeoutError`. Aborting a request cannot undo a mutation. Server handlers can pass `useRequestSignal()` from `seamlessrpc/server` to downstream operations that support cancellation. Disconnect detection depends on the HTTP host forwarding cancellation to the incoming request.
+
+## Procedure middleware
+
+Use `createQuery` or `createMutation` to run a sequence of synchronous or asynchronous checks before argument validation. Throw to stop execution. Use request-scoped state to share the authenticated user with the handler. Keep the builder in a separate module outside the procedure discovery patterns.
+
+```ts
+// src/auth.ts
+import { createQuery, UnauthorizedError } from "seamlessrpc/server"
+import { useUser } from "./session"
+
+export const protectedQuery = createQuery(async () => {
+  if (!(await useUser())) throw new UnauthorizedError()
+})
+```
+
+```ts
+// src/account.server.ts
+import { protectedQuery } from "./auth"
+import { useUser } from "./session"
+
+export const profile = protectedQuery(async () => {
+  const user = await useUser()
+  return { name: user!.name }
+})
+```
+
+Use a local builder identifier ending in `Query` or `Mutation`, such as `protectedQuery`, so [Vite][] recognizes the export. Discovery verifies the registered procedure at runtime. Check permissions that depend on the validated arguments inside the handler.
 
 ## 📝 Input validation
 
-There is no implicit run-time validation of inputs in the server. In the example above, the function `createTodo` expects a single string argument. However, if your server is exposed publicly, bad actors or misconfigured clients might send something unexpected which can cause undefined behavior in you program.
+Declare each exported procedure with `query`, `mutation`, or a builder returned by `createQuery` or `createMutation`. For a procedure with one argument, pass a [Standard Schema](https://standardschema.dev/) schema. For multiple arguments, pass an array of schemas in argument order. Validation runs before the handler, which receives the parsed output, including transformations and defaults. Client types use the schemas' input types.
 
-Therefore, it is ⚠️ **extremely important** ⚠️ that you validate the inputs of all exposed functions.
-
-Here's a basic example using the included [Zod](https://zod.dev/) adapter:
+Procedure arguments, return values, and stream elements must be JSON-compatible. For example, send dates as ISO strings and convert them back on the client. A schema may transform a JSON input into a richer value for the handler. Procedures can also return `void` for a response without a body.
 
 ```ts
-import { z, zv } from "seamlessrpc/zod"
+import { mutation, query } from "seamlessrpc/server"
+import { z } from "zod"
 
-const TextSchema = z.string().min(1).max(256)
+export const createTodo = mutation(
+  z.string().trim().min(1).max(256),
+  async (text) => {
+    // text is the validated, transformed output.
+  },
+)
 
-type Text = z.output<typeof TextSchema>
+export const getTodos = query(async () => {
+  // Requests containing arguments are rejected.
+})
 
-export async function createTodo(text: Text) {
-  zv(text, TextSchema)
-
-  // `text` is now safe to use
-}
+export const updateTodo = mutation(
+  [z.string(), z.string().min(1)],
+  async (id, text) => {
+    // Both arguments are validated.
+  },
+)
 ```
 
-You can use any validation library or even your own custom code to validate your inputs since SeamlessRPC is completely agnostic. Just make sure to throw an instance of the included `ValidationError` so that the server responds with a `400 Bad Request` instead of the default `500 Internal Server Error`.
-
-```ts
-import { ValidationError } from "seamlessrpc/server"
-
-export async function createTodo(text: string) {
-  if (typeof text !== "string" || text.length < 1 || text.length > 256) {
-    throw new ValidationError("Invalid text")
-  }
-
-  // `text` is now safe to use
-}
-```
-
-If you are worried about forgetting to validate your inputs within the function, you can write a separate function signature with the expected types and then use `unknown` in the actual function implementation. The downside is that you have to explicitly provide a return type rather than letting it be inferred.
-
-```ts
-export async function createTodo(text: string): Promise<string>
-
-export async function createTodo(text: unknown) {
-  if (typeof text !== "string" || text.length < 1 || text.length > 256) {
-    throw new ValidationError("Invalid text")
-  }
-
-  // `text` is now safe to use
-}
-```
+Validation failures throw `ValidationError` with JSON-compatible issue messages and paths. For validation outside procedures, `validate(value, schema)` returns the parsed output and supports asynchronous schemas.
 
 ## 🚨 Errors
 
-SeamlessRPC includes the following error classes:
+The default [Hono][] and [Elysia][] adapters send JSON problems with a machine-readable `code`, a public `message`, and optional JSON `details`. The client exposes the parsed problem on `RpcClientError.problem` and retains the original HTTP response. Stream failures after connection use the same format in a JSONL error frame. The HTTP status of an established stream remains 200.
 
-- `RpcError`: The base error class for all SeamlessRPC errors.
-- `InvalidRequestBodyError`: Thrown when the request body is invalid or cannot be parsed.
-- `ValidationError`: Thrown when the input validation fails.
-- `UnauthorizedError`: Thrown when the request is unauthorized.
-- `ForbiddenError`: Thrown when the request is forbidden.
-- `ProcedureNotFoundError`: Thrown when the requested procedure is not found.
+| Code                     | HTTP status | Meaning                                            |
+| ------------------------ | ----------- | -------------------------------------------------- |
+| `INVALID_REQUEST`        | 400 or 405  | Invalid argument array or disallowed HTTP method   |
+| `VALIDATION`             | 400         | Validation failure with optional details           |
+| `UNAUTHORIZED`           | 401         | Authentication required                            |
+| `FORBIDDEN`              | 403         | Access denied                                      |
+| `NOT_FOUND`              | 404         | Unknown procedure                                  |
+| `UNSUPPORTED_MEDIA_TYPE` | 415         | Expected JSON                                      |
+| `RPC_ERROR`              | 500         | Explicit public RPC error                          |
+| `INTERNAL`               | 500         | Unexpected exception with a generic client message |
 
-You can throw any error in your functions:
+```ts
+import { RpcClientError } from "seamlessrpc/client"
 
-```typescript
-// src/components/Todos.server.ts
-import {
-  ValidationError,
-  UnauthorizedError,
-  ForbiddenError,
-} from "seamlessrpc/server"
-
-export async function createTodo(text: string) {
-  // if text is invalid
-  throw new ValidationError("Invalid text")
-
-  // if user is not authenticated
-  throw new UnauthorizedError()
-
-  // if user is not allowed to perform an action
-  throw new ForbiddenError()
-
-  // custom error
-  throw new Error("Something went wrong")
+try {
+  await createTodo(text)
+} catch (error) {
+  if (error instanceof RpcClientError && error.problem?.code === "VALIDATION") {
+    showValidationIssues(error.problem.details)
+  } else {
+    throw error
+  }
 }
 ```
 
-The included [Hono](https://hono.dev/) adapter maps errors to HTTP status codes in the following manner, by default:
+Custom responses, proxy failures, and errors handled by a framework before the RPC adapter runs may lack a problem. Narrow `details` before using it. The client exports `RpcProblem<Details>` for validated payloads. Keep expected business outcomes in `Result` when callers should handle them as return values.
 
-- `RpcError` -> `500 Internal Server Error`
-- `InvalidRequestBodyError` -> `400 Bad Request`
-- `ValidationError` -> `400 Bad Request`
-- `UnauthorizedError` -> `401 Unauthorized`
-- `ForbiddenError` -> `403 Forbidden`
-- `ProcedureNotFoundError` -> `404 Not Found`
-- Custom errors -> `500 Internal Server Error`
-
-However, it also allows you to provide a custom error handler to handle errors in a different way. This is covered in the [Hono section](#-hono) below.
+Both adapters accept `onDiagnostic(error)` for private reporting of unexpected failures. The default is `console.error`. A custom `onError(ctx, error)` takes responsibility for the complete HTTP response and reporting before streaming begins.
 
 ## 📦 Async server state
 
-SeamlessRPC provides a way to store temporary server state tied to a request. The state is stored within the server process using [AsyncLocalStorage](https://nodejs.org/docs/latest-v22.x/api/async_context.html#class-asynclocalstorage).
-
-The state can be accessed from any function in a way that resembles the [composables](https://vuejs.org/guide/reusability/composables)/[hooks](https://react.dev/reference/react/hooks) pattern.
+Use `defineState` to share values across functions during one request. It uses [Node.js][] [AsyncLocalStorage](https://nodejs.org/api/async_context.html#class-asynclocalstorage). Define the state once at module scope and initialize it during the request.
 
 ```typescript
 // src/components/Example.server.ts
-import { defineState } from "seamlessrpc/server"
+import { defineState, query } from "seamlessrpc/server"
 
 export type User = {
   id: number
@@ -297,35 +281,21 @@ export type User = {
 const { createState, replaceState, clearState, useState, useStateOrThrow } =
   defineState<User>()
 
-export async function example() {
-  // throws if state has already been created
-  let user = createState({
-    id: 1,
-    name: "John Doe",
-  })
-
-  // creates or replaces existing state
-  user = replaceState({
-    id: 2,
-    name: "Jane Doe",
-  })
-
-  // clears state if it exists
-  clearState()
-
-  // returns undefined if state has not been created
-  const maybeUser = useState()
-
-  // throws if state has not been created
-  user = useStateOrThrow()
-}
+export const example = query(() => {
+  createState({ id: 1, name: "John Doe" })
+  replaceState({ id: 2, name: "Jane Doe" })
+  return useStateOrThrow()
+})
 ```
 
-Take a look at [sandbox/src/server/auth.ts](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/server/auth.ts) and [sandbox/src/components/OnlineChat.server.ts](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/components/OnlineChat.server.ts) for a full example of using async server state to implement basic authentication.
+`createState` throws if a value already exists. `replaceState` works with or without an existing value. After `clearState()`, `useState()` returns `undefined` and `useStateOrThrow()` throws.
+
+Take a look at [sandbox/src/hono/auth.ts](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/hono/auth.ts) and [sandbox/src/hono/Chat.server.ts](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/hono/Chat.server.ts) for a full example of using async server state to implement basic authentication.
 
 ## 👍 Results
 
 Results allow you to send fully typed serializable success or failure values back to the client.
+Result values and errors must be JSON-compatible values.
 
 You can create results using the `ok` and `err` functions.
 
@@ -334,6 +304,9 @@ import { ok, err } from "seamlessrpc/result"
 
 const successResult = ok("success")
 // Ok<string> -> { ok: true, value: "success" }
+
+const emptySuccessResult = ok()
+// Ok<null> -> { ok: true, value: null }, equivalent to ok(null)
 
 const errorResult = err("failure")
 // Err<string> -> { ok: false, error: "failure" }
@@ -357,14 +330,15 @@ Here's a full example:
 
 ```typescript
 import { ok, errConst } from "seamlessrpc/result"
+import { query } from "seamlessrpc/server"
 
-export async function example() {
+export const example = query(() => {
   if (someCondition) {
     return errConst("some_error")
   }
 
   return ok("success")
-}
+})
 
 const result = await example()
 // Err<"some_error"> | Ok<string>
@@ -382,30 +356,33 @@ Take a look at [lib/src/result.ts](https://github.com/Makay11/SeamlessRPC/blob/m
 
 ## 📡 Subscriptions
 
-Subscriptions allow clients to receive real-time updates from the server via [server-sent events (SSE)](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events).
+Enable `streaming: true` alongside the existing options in your [Vite][] `rpc` plugin. This adds [JSON Lines][] (JSONL) support to the browser bundle.
 
-Client support needs to be explicitly enabled because it increases the client bundle size by a small amount.
+Return a `ReadableStream` from a procedure. Use `eventStream` to register a listener and return a cleanup function that removes it.
 
-```typescript
-// vite.config.ts
-import { rpc } from "seamlessrpc/vite"
+By default, `eventStream` and the browser client each buffer up to 1,024 unread events per subscription. Overflow errors the stream, discards pending events, and runs cleanup. Pass a positive integer as the second argument to `eventStream(setup, maxBufferedEvents)` to change the server limit. Limit individual message sizes separately. The client does not reconnect automatically.
 
-export default defineConfig({
-  plugins: [
-    rpc({
-      sse: true,
-    }),
-  ],
+Both adapters send `application/x-ndjson` with one UTF-8 JSON array per line. The first line `[2]` opens the subscription immediately. Each `[0, value]` carries one JSON value, including arrays and null. A terminal `[1, problem]` reports a typed error. Normal completion closes the response. The client accepts LF and CRLF and rejects malformed frames.
+
+When migrating from SSE, replace `sse: true` with `streaming: true` and deploy client and server together. The wire formats are incompatible.
+
+Procedures can also return an async iterable, such as an async generator. SeamlessRPC converts it to a `ReadableStream`; cancelling the stream calls the iterator's `return` method so generator cleanup runs. Clients receive a `ReadableStream` in both cases.
+
+```ts
+import { query } from "seamlessrpc/server"
+
+export const numbers = query(async function* () {
+  yield 1
+  yield 2
 })
 ```
-
-Then you can just return a [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream) from your exposed server functions. These functions can still receive inputs and throw errors as usual. For convenience, SeamlessRPC provides a helper function `eventStream` that makes it easier to set up and clean up an event stream.
 
 ```typescript
 // src/components/OnlineChat.server.ts
 import { EventEmitter } from "node:events"
 
-import { eventStream } from "seamlessrpc/server"
+import { eventStream, query } from "seamlessrpc/server"
+import { z } from "zod"
 
 export type Message = {
   id: string
@@ -420,13 +397,13 @@ const events = new EventEmitter<{
 
 setInterval(() => {
   events.emit("MESSAGE_CREATED", {
+    id: crypto.randomUUID(),
     topic: "general",
     text: "Hello, world!",
   })
 }, 1000)
 
-export async function useMessageCreatedEvents(topic: string) {
-  // TODO validate topic
+export const useMessageCreatedEvents = query(z.string(), async (topic) => {
   // TODO check user auth
 
   return eventStream<Message>(({ enqueue }) => {
@@ -445,79 +422,76 @@ export async function useMessageCreatedEvents(topic: string) {
       events.off("MESSAGE_CREATED", onMessage)
     }
   })
-}
+})
 ```
 
 In your client code you can just read the [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream) and handle the events as they come in. If you are using [Vue](https://vuejs.org), SeamlessRPC provides a `useSubscription` helper function; check the [Vue section](#-vue) below.
 
-Take a look at [sandbox/src/components/OnlineChat.vue](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/components/OnlineChat.vue) and [sandbox/src/components/OnlineChat.server.ts](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/components/OnlineChat.server.ts) for a more advanced example.
+## Security and deployment
+
+- Treat every discovered export as a public endpoint. Restrict `files.include` to intended paths and keep secrets and helper modules outside them. Inspect the built browser bundle for server imports. Both readable and hashed procedure IDs work on the server. Anyone can call an endpoint without your UI.
+- Authenticate the request and verify access to the specific resource on every read, write, and subscription. Derive identity from a verified session or token. Keep user-specific values in request state. Recheck permissions or end long-lived streams when access expires.
+- Use HTTPS and short-lived credentials. For cookie sessions, use `Secure`, `HttpOnly`, and an appropriate `SameSite` policy. Check the browser origin against an explicit allowlist and validate CSRF tokens on state-changing requests. Configure credentialed CORS only for trusted origins. Require JSON even when using a custom adapter.
+- Set body size limits before framework parsing and bound schema lengths, array sizes, and nesting. Apply per-user and per-IP rate limits, cap concurrent streams, and set idle deadlines. The event queue limit counts events. Enforce byte limits separately.
+- Only put public information in `RpcError`, validation messages, and details. Redact secrets and personal data in diagnostic logs. Disable route logging with `files.logProcedures: false` if paths are sensitive.
+- Forward disconnects to the request signal, cancel the response body when a connection closes, and release subscription resources in cleanup callbacks. Test this through the production proxy with response buffering disabled.
 
 ## 🔌 Adapters
 
-### <img src="icons/logos--hono.svg" alt="" height="18"> Hono
+### <img src="icons/logos--elysia.svg" alt="" height="18"> [Elysia][]
 
-The Hono adapter allows you to use SeamlessRPC with a [Hono](https://honojs.dev) back-end.
+Install [Elysia][] and mount the RPC handler on a POST route. The adapter uses the parsed request body and reads JSON itself if [Elysia][] skipped parsing.
 
-```typescript
-// src/server.ts
-import { serve } from "@hono/node-server"
-import { Hono } from "hono"
-import { createRpc } from "seamlessrpc/hono"
-
-const app = new Hono()
+```ts
+import { Elysia } from "elysia"
+import { createRpc } from "seamlessrpc/elysia"
 
 const rpc = await createRpc()
-
-app.post("/rpc/:id{.+}", (ctx) => {
-  return rpc(ctx, ctx.req.param("id"))
-})
-
-serve(
-  {
-    fetch: app.fetch,
-    port: 3000,
-  },
-  (info) => {
-    console.log(`Server is running on http://localhost:${info.port}`)
-  },
+const app = new Elysia().post("/rpc/*", async (ctx) =>
+  rpc(ctx, ctx.params["*"]),
 )
 ```
 
-The `createRpc` function accepts an optional object with the following optional properties:
+The adapter accepts `files`, `onRequest`, `onDiagnostic`, and `onError` options like the [Hono][] adapter. `useContext()` from `seamlessrpc/elysia` accesses the current [Elysia][] context within a procedure. It supports ordinary responses and JSONL streams.
 
-- `onRequest`: an async function that is called before each RPC request
-- `onError`: an async function that is called when an error occurs during an RPC request
-- `files`: an object with the following optional properties:
-  - `rootDir`: the root directory of the RPC files
-  - `include`: file patterns to include
-  - `exclude`: file patterns to exclude
+### <img src="icons/logos--hono.svg" alt="" height="18"> [Hono][]
+
+Send POST requests with `Content-Type: application/json`. Parameters such as `charset=utf-8` are accepted. Missing or unsupported media types return HTTP 415. During streaming, [Hono][] sends errors in the same JSON format as [Elysia][].
+
+See the [Hono setup](#-installation-and-setup) for the route and server configuration.
+
+### Shared server options
+
+Both adapters accept these `createRpc` options.
+
+- `onRequest(ctx)` initializes request state before the procedure runs.
+- `onDiagnostic(error)` reports unexpected exceptions privately.
+- `onError(ctx, error)` overrides [HTTP error handling](#-errors).
+- `files` controls discovery with `rootDir`, `include`, and `exclude`. Keep these settings aligned with the [Vite][] plugin. Set `files.logProcedures` to `false` to hide the startup report.
+
+The startup report groups procedures by file and shows their readable and hashed IDs:
+
+```text
+SeamlessRPC procedures:
+└ components/OnlineChat.server.ts
+  └ login
+    ├ components/OnlineChat.server/login
+    └ cIv_hSnbI9YhnDU9/login
+```
+
+These are RPC procedure IDs. The HTTP route and method are configured separately by the application.
 
 ```typescript
 // src/server.ts
 import { createRpc } from "seamlessrpc/hono"
-import { RpcError, getHttpStatusCode } from "seamlessrpc/server"
 
 const rpc = await createRpc({
   async onRequest(ctx) {
-    // do something before each request
-    // like initializing async server state
+    // Initialize request state here.
   },
 
-  async onError(ctx, error) {
-    // do something when an error occurs
-
-    // log the error
+  onDiagnostic(error) {
     console.error(error)
-
-    // keep default error handling behavior
-    if (error instanceof RpcError) {
-      return ctx.json(error, getHttpStatusCode(error))
-    } else {
-      throw error
-    }
-
-    // or send custom response
-    return ctx.json("Something went wrong", 500)
   },
 
   files: {
@@ -528,26 +502,21 @@ const rpc = await createRpc({
 })
 ```
 
-Check the [Errors section](#-errors) above for more information regarding the default error handling behavior.
+### <img src="icons/logos--vue.svg" alt="" height="18"> [Vue][]
 
-### <img src="icons/logos--vue.svg" alt="" height="18"> Vue
+Pass a generated procedure directly as `source` to abort pending network requests on unmount or unsubscribe. For custom sources, the helper cancels the stream as soon as the source resolves.
 
-SeamlessRPC includes a `useSubscription` helper function that makes it easier to handle subscriptions in [Vue](https://vuejs.org) applications. The function takes an object with the following properties:
+Pass procedure arguments to `subscribe`. The helper awaits each `onData` callback in order. If it rejects, the helper cancels the subscription and calls `onError`. Unmounting automatically unsubscribes.
 
-- `source`: an async function that resolves with a [ReadableStream](https://developer.mozilla.org/en-US/docs/Web/API/ReadableStream)
-- `onData`: a callback function that will be called whenever new data is received
-- `onClose`: an optional callback function that will be called when the subscription is closed
-- `onError`: an optional callback function that will be called if the subscription is closed with an error
-
-```typescript
-// script setup (or wrapped in a composable)
+```ts
+// <script setup lang="ts">
+import { onMounted } from "vue"
 import { useSubscription } from "seamlessrpc/vue"
-
 import { useMessageCreatedEvents } from "./OnlineChat.server"
 
-const { isSubscribed, isSubscribing, subscribe, unsubscribe } = useSubscription(
+const { subscribe, unsubscribe, isSubscribed, isSubscribing } = useSubscription(
   {
-    source: async () => useMessageCreatedEvents("general"), // topic: "general"
+    source: useMessageCreatedEvents,
     onData(message) {
       console.log(message)
     },
@@ -561,43 +530,79 @@ const { isSubscribed, isSubscribing, subscribe, unsubscribe } = useSubscription(
 )
 
 onMounted(() => {
-  subscribe().catch(console.error)
-})
-
-onBeforeUnmount(() => {
-  unsubscribe().catch(console.error)
+  subscribe("general").catch(console.error)
 })
 ```
 
-Take a look at [sandbox/src/components/OnlineChat.vue](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/components/OnlineChat.vue) for a more advanced example.
+Take a look at [sandbox/src/hono/Chat.vue](https://github.com/Makay11/SeamlessRPC/blob/main/sandbox/src/hono/Chat.vue) for a more advanced example.
 
-### <img src="icons/logos--zod.svg" alt="" height="18"> Zod
+## Migrating from v1 to v2
 
-The Zod adapter allows you to use [Zod](https://zod.dev/) for input validation.
+1. Upgrade to [Node.js][] 26+, [Vite][] 8, and SeamlessRPC 2. [Hono][] users must upgrade to [Hono][] 5. Install your schema provider directly. The `seamlessrpc/zod` entry point and `zv` helper have been removed.
+2. Convert plain exported functions in matched server files into named procedure declarations. Move other runtime exports to separate modules. Use a single schema for one argument or an ordered tuple for multiple arguments. Keep the existing file paths and export names so browser imports stay the same.
 
-```typescript
-// src/components/Todos.server.ts
-import { z, zv } from "seamlessrpc/zod"
+   Before upgrading, a v1 server file might contain this function.
 
-const TextSchema = z.string().min(1).max(256)
+   ```ts
+   import { z, zv } from "seamlessrpc/zod"
 
-type Text = z.output<typeof TextSchema>
+   export async function greet(name: string) {
+     zv(name, z.string().min(1))
+     return `Hello ${name}`
+   }
+   ```
 
-export async function createTodo(text: Text) {
-  zv(text, TextSchema)
+   The v2 equivalent validates the input before invoking the handler.
 
-  // `text` is now safe to use
-}
-```
+   ```ts
+   import { query } from "seamlessrpc/server"
+   import { z } from "zod"
 
-Check the [Input validation section](#-input-validation) above for more information.
+   export const greet = query(z.string().min(1), (name) => `Hello ${name}`)
+   ```
+
+3. Use `query(() => ...)` for zero arguments. Extra or missing arguments now fail validation. For checks outside procedures use `await validate(value, schema)` and consume the parsed value. Convert dates and other rich values to JSON-compatible data before returning them, including in `Result` values and streams.
+4. Update custom HTTP callers to POST a JSON array with `Content-Type: application/json`. Replace assumptions about string errors with checks on `RpcClientError.problem?.code`. Validation data moves to `problem.details`. Migrate logging-only error handlers to `onDiagnostic`.
+5. Check slow consumers against the new 1,024-event queue limit. Release subscriptions on cancellation. Review the procedure list at startup and configure `files.logProcedures` if needed.
+6. Rebuild and deploy client and server together. Smoke-test authentication, invalid arguments, and subscription cleanup before switching traffic.
 
 ## 🧑🏻‍💻 Contributing
 
-Contributions, issues, suggestions, ideas and discussions are all welcome!
+Found a bug or have an idea? [Open an issue](https://github.com/Makay11/SeamlessRPC/issues) or send a pull request!
 
-This is a very young library and a lot can still change.
+For development, use [Node.js][] 26 or newer and [pnpm][] 12. From the repository root, run `pnpm install`, then `pnpm build` to build the library and sandbox in dependency order. Run `pnpm validate` to validate both packages. The sandbox requires the compiled library.
+
+### Release checks
+
+Run `pnpm build` first in `lib`. It compiles the library, runs validation and type contracts, tests both adapters over HTTP, and checks package contents. `pnpm integration` runs only the HTTP tests. CI also runs `pnpm integration --post`, checks bundle sizes with both POST and QUERY, and runs the browser, consumer, and stress checks separately. None of these commands publish a package.
+
+| Command            | What it checks                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm test:api`    | Type inference and rejected calls against the compiled declarations                                                                                                            |
+| `pnpm integration` | [Vite][] production bundles and both adapters over loopback HTTP                                                                                                               |
+| `pnpm browser`     | The same bundles in headless [Chromium][]. Set `CHROME_PATH` to an existing [Chrome][] or [Chromium][] executable if it differs from `/usr/bin/chromium`.                      |
+| `pnpm consumer`    | Packs a local tarball, installs it in a temporary project, compiles the type contracts, and imports every public entry point. Requires registry access or cached dependencies. |
+| `pnpm stress`      | Four rounds of 32 concurrent streams per adapter. Checks delivery, cancellation, overflow, and cleanup. Reports heap usage after garbage collection for comparison.            |
+| `pnpm size`        | Minified, [gzip][], and [Brotli][] bytes for one browser stub, with and without streaming                                                                                      |
+
+The size check uses [Vite][] with [Oxc][] and an ES2022 target. It also reports the cost of retaining both `configureClient` and `withOptions` in the current checkout. It fails above 950 [gzip][] bytes for a single ordinary stub or 3,300 [gzip][] bytes with streaming. To compare single stubs from another revision using the same build settings, run `pnpm size /path/to/other/lib` after installing that revision's dependencies. These measurements exclude [Vue][], server adapters, and application code.
 
 ## 📄 License
 
 [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/)
+
+[Vite]: https://vite.dev/
+[TypeScript]: https://www.typescriptlang.org/
+[Node.js]: https://nodejs.org/
+[Hono]: https://hono.dev/
+[Vue]: https://vuejs.org/
+[Elysia]: https://elysiajs.com/
+[Zod]: https://zod.dev/
+[pnpm]: https://pnpm.io/installation
+[Oxc]: https://oxc.rs/
+[Chromium]: https://www.chromium.org/
+[Chrome]: https://www.google.com/chrome/
+[Brotli]: https://github.com/google/brotli
+[gzip]: https://www.gnu.org/software/gzip/
+[JSON Lines]: https://jsonlines.org/
+[@hono/node-server]: https://github.com/honojs/node-server

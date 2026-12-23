@@ -1,7 +1,7 @@
-/* node:coverage disable */
+import { pathToFileURL } from "node:url"
 
-import type { Procedure } from "../server.ts"
-
-export async function importModule(path: string) {
-	return import(path) as Promise<Record<string, Procedure>>
+async function importModule(path: string) {
+	return import(pathToFileURL(path).href) as Promise<Record<string, unknown>>
 }
+
+export const loader = { importModule }

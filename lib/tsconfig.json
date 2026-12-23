@@ -1,6 +1,12 @@
 {
 	"references": [
 		{
+			"path": "./tsconfig.client.json"
+		},
+		{
+			"path": "./tsconfig.server.json"
+		},
+		{
 			"path": "./tsconfig.lib.json"
 		},
 		{

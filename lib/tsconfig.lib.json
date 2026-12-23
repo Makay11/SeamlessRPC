@@ -1,8 +1,9 @@
 {
-	"extends": ["./tsconfig.base.json"],
+	"extends": ["@tsconfig/bases/node26", "./tsconfig.base.json"],
 
 	"compilerOptions": {
-		"lib": ["ES2023", "DOM"],
+		"lib": ["DOM"],
+		"rootDir": "src",
 		"declaration": true,
 		"declarationMap": true,
 		"noEmit": false,

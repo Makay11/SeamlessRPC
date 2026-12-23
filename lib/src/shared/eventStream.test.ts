@@ -60,3 +60,39 @@ describe("eventStream", () => {
 		assert.strictEqual(cleanup.mock.callCount(), 1)
 	})
 })
+
+it("cleans up once after synchronous termination", async () => {
+	const cleanup = mock.fn()
+	const stream = eventStream(({ close }) => {
+		close()
+		close()
+		return cleanup
+	})
+	assert.strictEqual((await stream.getReader().read()).done, true)
+	assert.strictEqual(cleanup.mock.callCount(), 1)
+})
+
+it("fails and cleans up when a slow consumer exceeds the queue limit", async () => {
+	const cleanup = mock.fn()
+	const stream = eventStream(({ enqueue }) => {
+		for (let i = 0; i < 1026; i++) enqueue(i)
+		return cleanup
+	})
+	await assert.rejects(stream.getReader().read(), /buffer limit/)
+	assert.strictEqual(cleanup.mock.callCount(), 1)
+})
+
+it("validates the buffer size and cleans up once on repeated errors", async () => {
+	assert.throws(() => eventStream(() => mock.fn(), 0), RangeError)
+	assert.throws(() => eventStream(() => mock.fn(), Infinity), RangeError)
+	const cleanup = mock.fn()
+	let fail!: (reason: Error) => void
+	const stream = eventStream(({ error }) => {
+		fail = error
+		return cleanup
+	}, 2)
+	fail(new Error("first"))
+	fail(new Error("second"))
+	await assert.rejects(stream.getReader().read(), /first/)
+	assert.strictEqual(cleanup.mock.callCount(), 1)
+})

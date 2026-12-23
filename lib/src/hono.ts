@@ -1,21 +1,26 @@
 import type { Context } from "hono"
-import { streamSSE } from "hono/streaming"
 import type { JsonValue, Promisable } from "type-fest"
 
 import {
-	createRpc as _createRpc,
 	defineState,
-	getHttpStatusCode,
 	InvalidRequestBodyError,
 	type Options as RpcOptions,
-	RpcError,
 	runWithAsyncState,
 } from "./server.ts"
+import {
+	adapter,
+	type Diagnostic,
+	eventResponse,
+	failure,
+	requireJson,
+} from "./server/adapter.ts"
+import { setRequestSignal } from "./server/signal.ts"
 
 export type OnRequest = (ctx: Context) => Promisable<void>
 export type OnError = (ctx: Context, error: unknown) => Promisable<Response>
 
 export type Options = {
+	onDiagnostic?: Diagnostic
 	onRequest?: OnRequest | undefined
 	onError?: OnError | undefined
 	files?: RpcOptions | undefined
@@ -26,18 +31,25 @@ const { createState: createContext, useStateOrThrow: useContext } =
 
 export { useContext }
 
-export async function createRpc({ onRequest, onError, files }: Options = {}) {
-	const rpc = await _createRpc(files)
+export async function createRpc({
+	onRequest,
+	onError,
+	files,
+	onDiagnostic,
+}: Options = {}) {
+	const rpc = await adapter.createRpc(files)
 
 	return async (ctx: Context, procedureId: string) =>
 		runWithAsyncState(async () => {
 			try {
 				createContext(ctx)
+				setRequestSignal(ctx.req.raw.signal)
 
 				if (onRequest != null) {
 					await onRequest(ctx)
 				}
 
+				requireJson(ctx.req.raw)
 				let args
 
 				try {
@@ -50,7 +62,7 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 					throw new InvalidRequestBodyError()
 				}
 
-				const result = await rpc(procedureId, args)
+				const result = await rpc(procedureId, args, ctx.req.raw.method)
 
 				if (result === undefined) {
 					ctx.status(204)
@@ -58,51 +70,16 @@ export async function createRpc({ onRequest, onError, files }: Options = {}) {
 				}
 
 				if (result instanceof ReadableStream) {
-					return streamSSE(
-						ctx,
-						async (stream) => {
-							const reader = result.getReader()
-
-							stream.onAbort(async () => reader.cancel())
-
-							await stream.writeSSE({
-								event: "connected",
-								data: "",
-							})
-
-							try {
-								for (;;) {
-									const { done, value } = await reader.read()
-
-									if (done) break
-
-									await stream.writeSSE({
-										data: JSON.stringify(value),
-									})
-								}
-							} finally {
-								reader.releaseLock()
-							}
-						},
-						async () => {
-							// empty error handler to make Hono send the error to the client
-							// also suppresses the default logging of the error
-						},
-					)
+					return eventResponse(result, onDiagnostic)
 				}
 
-				// @ts-expect-error Type instantiation is excessively deep and possibly infinite.
 				return ctx.json(result)
 			} catch (error) {
 				if (onError != null) {
 					return onError(ctx, error)
 				}
 
-				if (error instanceof RpcError) {
-					return ctx.json(error, getHttpStatusCode(error))
-				}
-
-				throw error
+				return failure(error, onDiagnostic)
 			}
 		})
 }

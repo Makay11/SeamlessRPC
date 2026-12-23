@@ -1,0 +1,16 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"workspaces": {
+		"lib": {
+			"entry": [
+				"integration/{entry,public-api}.ts",
+				"src/{client,elysia,hono,result,server,vite,vue}.ts!"
+			],
+			"project": [
+				"integration/**/*.ts",
+				"src/**/*.{ts,vue}!",
+				"!src/**/*.test.ts"
+			]
+		}
+	}
+}

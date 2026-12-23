@@ -1,43 +1,31 @@
 import assert from "node:assert"
 import { beforeEach, describe, it, mock } from "node:test"
 
-import { EventSourceParserStream } from "eventsource-parser/stream"
 import { Hono } from "hono"
+import type { JsonValue } from "type-fest"
 
 import type { OnError, OnRequest, Options } from "./hono.ts"
 import * as server from "./server.ts"
+import { adapter } from "./server/adapter.ts"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const procedure = mock.fn<(...args: Array<any>) => Promise<any>>(
-	/* node:coverage ignore next 3 */
-	() => {
-		throw new Error("Missing mock implementation.")
-	},
-)
+const procedure = mock.fn<(...args: Array<any>) => Promise<any>>(() => {
+	throw new Error("Missing mock implementation.")
+})
 
-const _createRpc = mock.fn<typeof server.createRpc>(async () =>
-	Promise.resolve(async (_procedureId, args) => {
+const _createRpc = mock.method(adapter, "createRpc", async () =>
+	Promise.resolve(async (_procedureId: string, args: Array<JsonValue>) => {
 		// eslint-disable-next-line @typescript-eslint/no-unsafe-return
 		return procedure(...args)
 	}),
 )
 
-const getHttpStatusCode = mock.fn<typeof server.getHttpStatusCode>(
-	server.getHttpStatusCode,
-)
+const getHttpStatusCode = mock.method(adapter, "getHttpStatusCode")
 
 beforeEach(() => {
 	procedure.mock.resetCalls()
 	_createRpc.mock.resetCalls()
 	getHttpStatusCode.mock.resetCalls()
-})
-
-mock.module("./server.ts", {
-	namedExports: {
-		...server,
-		createRpc: _createRpc,
-		getHttpStatusCode,
-	},
 })
 
 const { createRpc, useContext } = await import("./hono.ts")
@@ -73,6 +61,7 @@ describe("createRpc", () => {
 				rootDir: "/path/to",
 				include: ["a", "b"],
 				exclude: ["c", "d"],
+				logProcedures: false,
 			},
 		})
 
@@ -83,6 +72,7 @@ describe("createRpc", () => {
 				rootDir: "/path/to",
 				include: ["a", "b"],
 				exclude: ["c", "d"],
+				logProcedures: false,
 			},
 		])
 	})
@@ -98,7 +88,7 @@ describe("createRpc", () => {
 
 		const response = await app.request("/rpc/path/to/file/someMethod", {
 			method: "POST",
-			headers: { "Content-Type": "application/json" },
+			headers: { "Content-Type": "Application/JSON; charset=utf-8" },
 			body: JSON.stringify(["hello", "world"]),
 		})
 
@@ -123,7 +113,10 @@ describe("createRpc", () => {
 
 		assert.strictEqual(response.status, 400)
 
-		assert.strictEqual(await response.json(), "Invalid request body")
+		assert.deepStrictEqual(await response.json(), {
+			code: "INVALID_REQUEST",
+			message: "Invalid request body",
+		})
 	})
 
 	it("returns 400 if the request body is not an array", async () => {
@@ -137,7 +130,10 @@ describe("createRpc", () => {
 
 		assert.strictEqual(response.status, 400)
 
-		assert.strictEqual(await response.json(), "Invalid request body")
+		assert.deepStrictEqual(await response.json(), {
+			code: "INVALID_REQUEST",
+			message: "Invalid request body",
+		})
 	})
 
 	it("returns 204 if the procedure returns undefined", async () => {
@@ -247,7 +243,7 @@ describe("createRpc", () => {
 		assert(rpcError instanceof server.RpcError)
 	})
 
-	it("returns the original error when the procedure throws an Error", async (t) => {
+	it("reports unexpected errors privately", async (t) => {
 		procedure.mock.mockImplementationOnce(async () =>
 			Promise.reject(new Error("fake_error")),
 		)
@@ -283,6 +279,7 @@ describe("createRpc", () => {
 		procedure.mock.mockImplementationOnce(async () => {
 			const ctx = useContext()
 
+			assert.strictEqual(server.useRequestSignal(), ctx.req.raw.signal)
 			return Promise.resolve(ctx.req.path)
 		})
 
@@ -299,7 +296,33 @@ describe("createRpc", () => {
 		assert.strictEqual(await response.json(), "/rpc/path/to/file/someMethod")
 	})
 
-	describe("SSE", () => {
+	describe("JSONL", () => {
+		it("streams an async generator and cleans up on cancellation", async () => {
+			let cleaned = false
+			const generate = server.query(async function* () {
+				try {
+					yield await Promise.resolve("first")
+					yield "second"
+				} finally {
+					cleaned = true
+				}
+			})
+			procedure.mock.mockImplementationOnce(async () => generate())
+			const app = await getApp()
+			const response = await app.request("/rpc/test", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: "[]",
+			})
+			const reader = response
+				.body!.pipeThrough(new TextDecoderStream())
+
+				.getReader()
+			assert.equal((await reader.read()).value, "[2]\n")
+			assert.equal((await reader.read()).value, '[0,"first"]\n')
+			await reader.cancel()
+			assert.equal(cleaned, true)
+		})
 		it("returns an event stream when the procedure returns a ReadableStream", async () => {
 			procedure.mock.mockImplementationOnce(async () => {
 				return Promise.resolve(new ReadableStream())
@@ -317,7 +340,7 @@ describe("createRpc", () => {
 
 			assert.strictEqual(
 				response.headers.get("Content-Type"),
-				"text/event-stream",
+				"application/x-ndjson",
 			)
 		})
 
@@ -336,19 +359,13 @@ describe("createRpc", () => {
 
 			assert.strictEqual(response.status, 200)
 
-			const eventStream = response
-				.body!.pipeThrough(new TextDecoderStream())
-				.pipeThrough(new EventSourceParserStream())
+			const eventStream = response.body!.pipeThrough(new TextDecoderStream())
 
 			const reader = eventStream.getReader()
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "connected",
-					data: "",
-				},
+				value: "[2]\n",
 			})
 		})
 
@@ -374,37 +391,23 @@ describe("createRpc", () => {
 
 			assert.strictEqual(response.status, 200)
 
-			const eventStream = response
-				.body!.pipeThrough(new TextDecoderStream())
-				.pipeThrough(new EventSourceParserStream())
+			const eventStream = response.body!.pipeThrough(new TextDecoderStream())
 
 			const reader = eventStream.getReader()
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "connected",
-					data: "",
-				},
+				value: "[2]\n",
 			})
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: undefined,
-					data: '"hello"',
-				},
+				value: '[0,"hello"]\n',
 			})
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: undefined,
-					data: '"world"',
-				},
+				value: '[0,"world"]\n',
 			})
 		})
 
@@ -429,19 +432,13 @@ describe("createRpc", () => {
 
 			assert.strictEqual(response.status, 200)
 
-			const eventStream = response
-				.body!.pipeThrough(new TextDecoderStream())
-				.pipeThrough(new EventSourceParserStream())
+			const eventStream = response.body!.pipeThrough(new TextDecoderStream())
 
 			const reader = eventStream.getReader()
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "connected",
-					data: "",
-				},
+				value: "[2]\n",
 			})
 
 			assert.deepStrictEqual(await reader.read(), {
@@ -451,9 +448,11 @@ describe("createRpc", () => {
 		})
 
 		it("sends an error event when the procedure stream errors", async () => {
+			const failure = new Error("fake_error")
+			const diagnostics: Array<unknown> = []
 			const stream = new ReadableStream<string>({
 				start(controller) {
-					controller.error(new Error("fake_error"))
+					controller.error(failure)
 				},
 			})
 
@@ -461,7 +460,11 @@ describe("createRpc", () => {
 				return Promise.resolve(stream)
 			})
 
-			const app = await getApp()
+			const app = await getApp({
+				onDiagnostic(error) {
+					diagnostics.push(error)
+				},
+			})
 
 			const response = await app.request("/rpc/path/to/file/someMethod", {
 				method: "POST",
@@ -471,29 +474,20 @@ describe("createRpc", () => {
 
 			assert.strictEqual(response.status, 200)
 
-			const eventStream = response
-				.body!.pipeThrough(new TextDecoderStream())
-				.pipeThrough(new EventSourceParserStream())
+			const eventStream = response.body!.pipeThrough(new TextDecoderStream())
 
 			const reader = eventStream.getReader()
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "connected",
-					data: "",
-				},
+				value: "[2]\n",
 			})
 
 			assert.deepStrictEqual(await reader.read(), {
 				done: false,
-				value: {
-					id: undefined,
-					event: "error",
-					data: "fake_error",
-				},
+				value: '[1,{"code":"INTERNAL","message":"Internal Server Error"}]\n',
 			})
+			assert.deepEqual(diagnostics, [failure])
 		})
 
 		it("cancels the procedure stream when the event stream is cancelled", async () => {
@@ -524,4 +518,39 @@ describe("createRpc", () => {
 			assert.strictEqual(canceled, true)
 		})
 	})
+})
+
+it("rejects plain text even when the body contains JSON", async () => {
+	const app = await getApp()
+	const response = await app.request("/rpc/test", {
+		method: "POST",
+		body: "[]",
+	})
+	assert.strictEqual(procedure.mock.callCount(), 0)
+	assert.strictEqual(response.status, 415)
+})
+
+it("preserves explicit public RPC errors in JSONL", async () => {
+	procedure.mock.mockImplementationOnce(async () =>
+		Promise.resolve(
+			new ReadableStream({
+				start(controller) {
+					controller.error(new server.UnauthorizedError())
+				},
+			}),
+		),
+	)
+	const app = await getApp()
+	const response = await app.request("/rpc/test", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: "[]",
+	})
+	assert.match(await response.text(), /\[1,.*UNAUTHORIZED/)
+})
+
+it("rejects a missing media type", async () => {
+	const app = await getApp()
+	const response = await app.request("/rpc/test", { method: "POST" })
+	assert.strictEqual(response.status, 415)
 })
