@@ -17,6 +17,10 @@ app.use(
 const honoRpc = await createHonoRpc({
 	files: { include: "hono/**/*.server.ts" },
 })
+app.on(["POST", "QUERY"], "/rpc/hono/:id{.+}", (ctx) =>
+	honoRpc(ctx, `hono/${ctx.req.param("id")}`),
+)
+
 const elysiaRpc = await createElysiaRpc({
 	files: { include: "elysia/**/*.server.ts" },
 })
@@ -25,10 +29,6 @@ for (const method of ["POST", "QUERY"])
 	elysia.route(method, "/rpc/elysia/*", (ctx) =>
 		elysiaRpc(ctx, `elysia/${ctx.params["*"]}`),
 	)
-
-app.on(["POST", "QUERY"], "/rpc/hono/:id{.+}", (ctx) =>
-	honoRpc(ctx, `hono/${ctx.req.param("id")}`),
-)
 app.on(["POST", "QUERY"], "/rpc/elysia/*", (ctx) => elysia.fetch(ctx.req.raw))
 
 serve({ fetch: app.fetch, port: 3000 }, (info) => {
