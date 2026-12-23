@@ -2,7 +2,7 @@
 	"name": "seamlessrpc-repo",
 	"private": true,
 	"scripts": {
-		"dev": "pnpm --filter sandbox run \"/^dev(:server)?$/\"",
+		"dev": "pnpm --filter sandbox dev",
 		"build": "pnpm -r run build",
 		"validate": "pnpm -r run validate && pnpm format:check",
 		"format": "prettier --write .",

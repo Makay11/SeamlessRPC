@@ -11,7 +11,7 @@ pnpm install
 pnpm build
 ```
 
-Run `pnpm dev` from the repository root to start the RPC server on port 3000 and [Vite][] together. Open [localhost:5173](http://localhost:5173). The server allows that exact origin.
+Run `pnpm dev` from the repository root or the sandbox directory to start the RPC server on port 3000 and [Vite][] together. Open [localhost:5173](http://localhost:5173). The server allows that exact origin.
 
 ## 📡 Try subscriptions
 
