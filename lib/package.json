@@ -8,7 +8,6 @@
 		"rpc",
 		"subscriptions",
 		"jsonl",
-		"ndjson",
 		"real-time"
 	],
 	"repository": {
@@ -54,25 +53,24 @@
 	],
 	"scripts": {
 		"dev": "tsc -p tsconfig.lib.json --watch",
-		"validate": "pnpm type-check && pnpm lint && pnpm test && knip --directory .. --workspace lib && pnpm format:check",
+		"validate": "pnpm type-check && pnpm lint && pnpm test && knip --directory .. && pnpm format:check",
 		"type-check": "tsc -p tsconfig.test.json && tsc -p tsconfig.config.json",
 		"type-check:watch": "tsc -p tsconfig.test.json --watch",
 		"lint": "eslint --max-warnings=0",
 		"lint:fix": "pnpm lint --fix",
-		"test": "node --test --experimental-test-coverage --experimental-test-module-mocks --disable-warning=ExperimentalWarning --test-coverage-include=\"src/**/*.ts\" --test-coverage-exclude=\"src/**/*.test.ts\" --test-coverage-include-all --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100",
-		"test:watch": "node --test --watch --experimental-test-module-mocks --disable-warning=ExperimentalWarning",
-		"build": "pnpm compile",
-		"postbuild": "pnpm validate && pnpm test:api && pnpm integration && publint",
+		"test": "node --test --config-file=node.test.json --experimental-test-coverage",
+		"test:watch": "node --test --config-file=node.test.json --watch",
+		"test:api": "tsc -p integration/tsconfig.api.json && tsc -p integration/tsconfig.runner.json",
 		"integration": "node integration/run.ts",
 		"browser": "node integration/run.ts --browser",
-		"size": "node integration/size.ts",
-		"test:api": "tsc -p integration/tsconfig.api.json && tsc -p integration/tsconfig.json",
 		"consumer": "node integration/consumer.ts",
+		"size": "node integration/size.ts",
 		"stress": "node --expose-gc integration/run.ts --stress",
-		"prepublish": "pnpm build",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
-		"compile": "rm -rf dist && tsc -p tsconfig.lib.json"
+		"build": "rm -rf dist/* && tsc -p tsconfig.lib.json",
+		"postbuild": "pnpm validate && pnpm test:api && pnpm integration && publint",
+		"prepublish": "pnpm build"
 	},
 	"dependencies": {
 		"@standard-schema/spec": "catalog:",

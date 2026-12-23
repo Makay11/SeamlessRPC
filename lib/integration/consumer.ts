@@ -1,12 +1,5 @@
 import { execFileSync } from "node:child_process"
-import {
-	copyFile,
-	mkdtemp,
-	readdir,
-	readFile,
-	rm,
-	writeFile,
-} from "node:fs/promises"
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -19,8 +12,8 @@ function pnpm(cwd: string, ...args: Array<string>) {
 	})
 }
 try {
-	pnpm(process.cwd(), "pack", "--pack-destination", dir)
-	const [tarball] = await readdir(dir)
+	const tarball = "seamlessrpc.tgz"
+	pnpm(process.cwd(), "pack", "--out", join(dir, tarball))
 	const dependencies: Record<string, string> = {
 		seamlessrpc: `file:${tarball}`,
 	}
@@ -65,6 +58,8 @@ try {
 			.join("\n"),
 	)
 	execFileSync(process.execPath, ["check.mjs"], { cwd: dir, stdio: "inherit" })
+	const output = process.argv.at(2)
+	if (output !== undefined) await copyFile(join(dir, tarball), output)
 } finally {
 	await rm(dir, { recursive: true, force: true })
 }

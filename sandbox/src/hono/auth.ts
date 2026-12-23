@@ -8,7 +8,7 @@ export const UserSchema = z.object({
 	username: z.string().min(1).max(32),
 })
 
-export type User = z.output<typeof UserSchema>
+type User = z.output<typeof UserSchema>
 
 const {
 	createState: createUser,

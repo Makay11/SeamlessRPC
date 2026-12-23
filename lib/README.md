@@ -574,7 +574,7 @@ For development, use [Node.js][] 26 or newer and [pnpm][] 12. From the repositor
 
 ### Release checks
 
-Run `pnpm build` first in `lib`. It compiles the library, runs validation and type contracts, tests both adapters over HTTP, and checks package contents. The following commands rerun specific checks or extend the build. None publish a package.
+Run `pnpm build` first in `lib`. It compiles the library, runs validation and type contracts, tests both adapters over HTTP, and checks package contents. `pnpm integration` runs only the HTTP tests. CI also runs `pnpm integration --post`, checks bundle sizes with both POST and QUERY, and runs the browser, consumer, and stress checks separately. None of these commands publish a package.
 
 | Command            | What it checks                                                                                                                                                                 |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

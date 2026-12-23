@@ -32,12 +32,17 @@ jobs:
       - name: Build and validate library
         run: pnpm build
         working-directory: lib
+      - name: Test both adapters with POST-only clients
+        working-directory: lib
+        run: pnpm integration --post
       - name: Install and type-check the packed library in a clean project
         working-directory: lib
-        run: pnpm consumer
+        run: pnpm consumer "$RUNNER_TEMP/seamlessrpc.tgz"
       - name: Check client bundle budgets
         working-directory: lib
-        run: pnpm size
+        run: |
+          pnpm size
+          USE_QUERY=1 pnpm size
       - name: Stress concurrent subscriptions
         working-directory: lib
         run: pnpm stress
@@ -51,9 +56,6 @@ jobs:
         run: pnpm build
         working-directory: sandbox
 
-      - name: Pack the validated library
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: pnpm --dir lib pack --out "$RUNNER_TEMP/seamlessrpc.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: upload
