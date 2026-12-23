@@ -25,7 +25,7 @@ Powered by [Vite][] and inspired by [Telefunc](https://telefunc.com/) and [tRPC]
 
 Use [Node.js][] 26 or newer and [Vite][] 8. This example requires [Hono][] 5.
 
-Start in a [Vite][] project with `"type": "module"` in `package.json` for the server's top-level `await`. For a different server framework, see the [Elysia adapter](#elysia).
+Start in a [Vite][] project with `"type": "module"` in `package.json` for the server's top-level `await`. For a different server framework, see the [Elysia adapter](#-elysia).
 
 1. Install SeamlessRPC, [Hono][], and [Zod][]. The example uses [@hono/node-server][] to serve requests.
 
@@ -438,7 +438,7 @@ In your client code you can just read the [ReadableStream](https://developer.moz
 
 ## 🔌 Adapters
 
-### [Elysia][]
+### <img src="icons/logos--elysia.svg" alt="" height="18"> [Elysia][]
 
 Install [Elysia][] and mount the RPC handler on a POST route. The adapter uses the parsed request body and reads JSON itself if [Elysia][] skipped parsing.
 
