@@ -1,5 +1,5 @@
 {
-	"extends": ["./tsconfig.base.json"],
+	"extends": ["@tsconfig/bases/node26", "./tsconfig.base.json"],
 
 	"compilerOptions": {
 		"lib": ["DOM"],

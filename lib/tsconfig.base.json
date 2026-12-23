@@ -1,8 +1,7 @@
 {
-	"extends": ["@tsconfig/bases/node26", "@tsconfig/bases/strictest"],
+	"extends": ["@tsconfig/bases/strictest"],
 
 	"compilerOptions": {
-		"types": ["node"],
 		"allowImportingTsExtensions": true,
 		"rewriteRelativeImportExtensions": true,
 		"noEmit": true,
