@@ -178,8 +178,8 @@ describe("rpc", () => {
 		assert.strictEqual(
 			transformedCode,
 			`import { rpc } from "seamlessrpc/client"
-export const bar = rpc("foo.server/bar")
-export const hello = rpc("foo.server/hello")
+export const bar = /* @__PURE__ */ rpc("foo.server/bar")
+export const hello = /* @__PURE__ */ rpc("foo.server/hello")
 `,
 		)
 	})
@@ -195,14 +195,14 @@ export const hello = rpc("foo.server/hello")
 				"export const foo = mutation(schema, handler)",
 				`${root}/src/foo.server.ts`,
 			)!,
-			/export const foo = rpc/,
+			/export const foo = \/\* @__PURE__ \*\/ rpc/,
 		)
 		assert.match(
 			plugin.transform(
 				"export const foo = protectedMutation(handler)",
 				`${root}/src/foo.server.ts`,
 			)!,
-			/export const foo = rpc/,
+			/export const foo = \/\* @__PURE__ \*\/ rpc/,
 		)
 		for (const code of [
 			"export const { foo } = mutation(schema, handler)",
@@ -259,8 +259,8 @@ export const hello = rpc("foo.server/hello")
 		assert.strictEqual(
 			transformedCode,
 			`import { rpc } from "seamlessrpc/client"
-export const bar = rpc("-5KgEd_NKIC7DUMm/bar")
-export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
+export const bar = /* @__PURE__ */ rpc("-5KgEd_NKIC7DUMm/bar")
+export const hello = /* @__PURE__ */ rpc("-5KgEd_NKIC7DUMm/hello")
 `,
 		)
 	})
@@ -286,8 +286,8 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 		assert.strictEqual(
 			transformedCode,
 			`import { rpc } from "seamlessrpc/client"
-export const bar = rpc("-5KgEd_NKIC7DUMm/bar")
-export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
+export const bar = /* @__PURE__ */ rpc("-5KgEd_NKIC7DUMm/bar")
+export const hello = /* @__PURE__ */ rpc("-5KgEd_NKIC7DUMm/hello")
 `,
 		)
 	})
@@ -314,8 +314,8 @@ export const hello = rpc("-5KgEd_NKIC7DUMm/hello")
 		assert.strictEqual(
 			transformedCode,
 			`import { rpc } from "seamlessrpc/client"
-export const bar = rpc("foo.server/bar")
-export const hello = rpc("foo.server/hello")
+export const bar = /* @__PURE__ */ rpc("foo.server/bar")
+export const hello = /* @__PURE__ */ rpc("foo.server/hello")
 `,
 		)
 	})

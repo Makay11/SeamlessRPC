@@ -136,6 +136,6 @@ function createExportFactory(
 	return (id, name, binding, query) => {
 		const path = relative(rootPath, id)
 
-		return `export const ${name} = ${binding}(${JSON.stringify(transformer(path, name))}${query ? ",{query:true}" : ""})`
+		return `export const ${name} = /* @__PURE__ */ ${binding}(${JSON.stringify(transformer(path, name))}${query ? ",{query:true}" : ""})`
 	}
 }
